@@ -11,6 +11,10 @@ import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 import { HeadObjectCommand } from '@aws-sdk/client-s3';
 
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
+
 @Injectable()
 export class R2StorageService {
   private readonly s3Client: S3Client;
@@ -103,6 +107,21 @@ export class R2StorageService {
 
       throw error;
     }
+  }
+
+  async downloadFile(key: string, filePath: string): Promise<void> {
+    const response = await this.s3Client.send(
+      new GetObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+      }),
+    );
+
+    if (!response.Body) {
+      throw new Error(`File not found in R2: ${key}`);
+    }
+
+    await pipeline(response.Body as Readable, createWriteStream(filePath));
   }
 }
 

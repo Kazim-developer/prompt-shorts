@@ -9,10 +9,10 @@ export class VideoProcessingService {
     private readonly videoQueue: Queue,
   ) {}
 
-  async addJob(videoId: string) {
+  async addJob(videoId: string, sourceKey: string) {
     return this.videoQueue.add(
       'process-video',
-      { videoId },
+      { videoId, sourceKey },
       {
         attempts: 3,
         backoff: {

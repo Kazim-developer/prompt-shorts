@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { VideoProcessingProcessor } from './video-processing.processor.js';
 import { StorageModule } from '../storage/storage.module.js';
+import { MediaModule } from '../media/media.module.js';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { StorageModule } from '../storage/storage.module.js';
       name: 'video-processing',
     }),
     StorageModule,
+    MediaModule,
   ],
   providers: [VideoProcessingProcessor],
 })
