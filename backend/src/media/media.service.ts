@@ -135,4 +135,33 @@ export class MediaService {
       },
     );
   }
+
+  async extractAudio(inputPath: string, outputPath: string): Promise<void> {
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-nostdin',
+        '-y',
+        '-v',
+        'error',
+        '-i',
+        inputPath,
+        '-map',
+        '0:a:0',
+        '-vn',
+        '-ac',
+        '1',
+        '-ar',
+        '16000',
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '64k',
+        outputPath,
+      ],
+      {
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+  }
 }

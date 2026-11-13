@@ -4,6 +4,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { VideoProcessingProcessor } from './video-processing.processor.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { MediaModule } from '../media/media.module.js';
+import { OpenAIModule } from '../openai/openai.module.js';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { MediaModule } from '../media/media.module.js';
     }),
     StorageModule,
     MediaModule,
+    OpenAIModule,
   ],
   providers: [VideoProcessingProcessor],
 })

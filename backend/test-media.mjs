@@ -21,8 +21,8 @@ const configService = {
 const storage = new R2StorageService(configService);
 
 // Upload test video
-const key = 'test/sample.mp4';
-const video = await readFile('./test-assets/sample.mp4');
+const key = 'test/speech-video.mp4';
+const video = await readFile('./test-assets/speech-video.mp4');
 
 await storage.uploadFile(key, video, 'video/mp4');
 

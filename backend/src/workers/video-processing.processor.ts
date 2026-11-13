@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { R2StorageService } from '../storage/r2-storage.service.js';
 import { MediaService } from '../media/media.service.js';
 
+import { OpenAIService } from '../openai/openai.service.js';
+
 @Processor('video-processing', {
   concurrency: 2,
 })
@@ -14,6 +16,7 @@ export class VideoProcessingProcessor extends WorkerHost {
   constructor(
     private readonly storage: R2StorageService,
     private readonly media: MediaService,
+    private readonly openAI: OpenAIService,
   ) {
     super();
   }
@@ -29,6 +32,8 @@ export class VideoProcessingProcessor extends WorkerHost {
     const inputPath = join(workDir, 'source-video.mp4');
     const outputPath = join(workDir, 'clip-001.mp4');
 
+    const audioPath = join(workDir, 'audio.mp3');
+
     try {
       // 1. Download source video from R2
       await this.storage.downloadFile(job.data.sourceKey, inputPath);
@@ -39,6 +44,17 @@ export class VideoProcessingProcessor extends WorkerHost {
       const sourceMetadata = await this.media.getVideoMetadata(inputPath);
 
       console.log('Source video metadata:', sourceMetadata);
+
+      await this.media.extractAudio(inputPath, audioPath);
+      console.log('Audio extracted successfully.');
+
+      const transcription = await this.openAI.transcribeAudio(audioPath);
+
+      console.log('Transcription completed successfully.');
+      console.log('Detected language:', transcription.language);
+      console.log('Transcript:', transcription.text);
+      console.log('Timestamped segments:', transcription.segments);
+      console.log('Word timestamps:', transcription.words);
 
       // 3. Extract a 5-second clip (2s to 7s)
       await this.media.extractClip(inputPath, outputPath, 2, 7);
