@@ -11,8 +11,13 @@ export class VideoProcessingController {
   async testQueue(
     @Body('videoId') videoId: string,
     @Body('sourceKey') sourceKey: string,
+    @Body('prompt') prompt: string,
   ) {
-    const job = await this.videoProcessingService.addJob(videoId, sourceKey);
+    const job = await this.videoProcessingService.addJob(
+      videoId,
+      sourceKey,
+      prompt,
+    );
 
     return {
       message: 'Job added successfully',

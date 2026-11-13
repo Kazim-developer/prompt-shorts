@@ -8,6 +8,7 @@ import { R2StorageService } from '../storage/r2-storage.service.js';
 import { MediaService } from '../media/media.service.js';
 
 import { OpenAIService } from '../openai/openai.service.js';
+import { ClipSelectionService } from '../clip-selection/clip-selection.service.js';
 
 @Processor('video-processing', {
   concurrency: 2,
@@ -17,12 +18,17 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly storage: R2StorageService,
     private readonly media: MediaService,
     private readonly openAI: OpenAIService,
+    private readonly clipSelection: ClipSelectionService,
   ) {
     super();
   }
 
   async process(
-    job: Job<{ videoId: string; sourceKey: string }>,
+    job: Job<{
+      videoId: string;
+      sourceKey: string;
+      prompt: string;
+    }>,
   ): Promise<void> {
     console.log(`Processing video: ${job.data.videoId}`);
     console.log(`Job ID: ${job.id}`);
@@ -30,7 +36,6 @@ export class VideoProcessingProcessor extends WorkerHost {
     const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
 
     const inputPath = join(workDir, 'source-video.mp4');
-    const outputPath = join(workDir, 'clip-001.mp4');
 
     const audioPath = join(workDir, 'audio.mp3');
 
@@ -56,33 +61,68 @@ export class VideoProcessingProcessor extends WorkerHost {
       console.log('Timestamped segments:', transcription.segments);
       console.log('Word timestamps:', transcription.words);
 
-      // 3. Extract a 5-second clip (2s to 7s)
-      await this.media.extractClip(inputPath, outputPath, 2, 7);
+      const selection = await this.clipSelection.selectClips(
+        job.data.prompt,
+        transcription.words,
+        sourceMetadata.durationSeconds,
+      );
 
-      console.log('Clip extracted successfully.');
+      console.log('AI clip selection completed.');
+      console.log('Selected clips:', selection.clips);
 
-      // 4. Inspect extracted clip
-      const clipMetadata = await this.media.getVideoMetadata(outputPath);
+      // 3. Extract and upload AI-selected clips
 
-      console.log('Extracted clip metadata:', clipMetadata);
-
-      // Upload extracted clip to R2
-      const clipBuffer = await readFile(outputPath);
-
-      const clipKey = `videos/${job.data.videoId}/clips/clip-001.mp4`;
-
-      await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
-
-      console.log('Extracted clip uploaded to R2:', clipKey);
-
-      // Verify uploaded clip
-      const uploaded = await this.storage.fileExists(clipKey);
-
-      if (!uploaded) {
-        throw new Error('Extracted clip upload verification failed.');
+      if (selection.clips.length === 0) {
+        console.log('No suitable clips were found by AI.');
+        return;
       }
 
-      console.log('R2 clip upload verified successfully.');
+      for (const [index, clip] of selection.clips.entries()) {
+        const clipNumber = index + 1;
+
+        const clipOutputPath = join(
+          workDir,
+          `clip-${String(clipNumber).padStart(3, '0')}.mp4`,
+        );
+
+        console.log(`Extracting clip ${clipNumber}:`, {
+          start: clip.start,
+          end: clip.end,
+          duration: clip.end - clip.start,
+        });
+
+        await this.media.extractClip(
+          inputPath,
+          clipOutputPath,
+          clip.start,
+          clip.end,
+        );
+
+        console.log(`Clip ${clipNumber} extracted successfully.`);
+
+        // Inspect extracted clip
+        const clipMetadata = await this.media.getVideoMetadata(clipOutputPath);
+
+        console.log(`Clip ${clipNumber} metadata:`, clipMetadata);
+
+        // Upload clip to R2
+        const clipBuffer = await readFile(clipOutputPath);
+
+        const clipKey = `videos/${job.data.videoId}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
+
+        await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
+
+        console.log(`Clip ${clipNumber} uploaded to R2:`, clipKey);
+
+        // Verify uploaded clip
+        const uploaded = await this.storage.fileExists(clipKey);
+
+        if (!uploaded) {
+          throw new Error(`Clip ${clipNumber} upload verification failed.`);
+        }
+
+        console.log(`Clip ${clipNumber} upload verified successfully.`);
+      }
 
       console.log(`Finished processing video: ${job.data.videoId}`);
     } finally {
