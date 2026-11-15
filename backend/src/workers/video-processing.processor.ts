@@ -10,6 +10,7 @@ import { MediaService } from '../media/media.service.js';
 import { OpenAIService } from '../openai/openai.service.js';
 import { ClipSelectionService } from '../clip-selection/clip-selection.service.js';
 import { PrismaService } from '../database/prisma.service.js';
+import { DeepgramService } from '../deepgram/deepgram.service.js';
 
 @Processor('video-processing', {
   concurrency: 2,
@@ -21,6 +22,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly openAI: OpenAIService,
     private readonly clipSelection: ClipSelectionService,
     private readonly prisma: PrismaService,
+    private readonly deepgram: DeepgramService,
   ) {
     super();
   }
@@ -40,6 +42,8 @@ export class VideoProcessingProcessor extends WorkerHost {
     const inputPath = join(workDir, 'source-video.mp4');
 
     const audioPath = join(workDir, 'audio.mp3');
+
+    console.log('Audio file being transcribed:', audioPath);
 
     try {
       await this.prisma.video.update({
@@ -65,6 +69,14 @@ export class VideoProcessingProcessor extends WorkerHost {
       console.log('Audio extracted successfully.');
 
       const transcription = await this.openAI.transcribeAudio(audioPath);
+
+      const deepgramTranscription =
+        await this.deepgram.transcribeAudio(audioPath);
+
+      console.log(
+        'Deepgram transcription response:',
+        JSON.stringify(deepgramTranscription, null, 2),
+      );
 
       console.log('Transcription completed successfully.');
       console.log('Detected language:', transcription.language);

@@ -7,6 +7,7 @@ import { MediaModule } from '../media/media.module.js';
 import { OpenAIModule } from '../openai/openai.module.js';
 import { ClipSelectionModule } from '../clip-selection/clip-selection.module.js';
 import { DatabaseModule } from '../database/database.module.js';
+import { DeepgramModule } from '../deepgram/deepgram.module.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { DatabaseModule } from '../database/database.module.js';
     OpenAIModule,
     ClipSelectionModule,
     DatabaseModule,
+    DeepgramModule,
   ],
   providers: [VideoProcessingProcessor],
 })

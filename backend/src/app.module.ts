@@ -7,6 +7,7 @@ import { AppService } from './app.service.js';
 import { DatabaseModule } from './database/database.module.js';
 import { VideoProcessingModule } from './video-processing/video-processing.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { DeepgramModule } from './deepgram/deepgram.module.js';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { StorageModule } from './storage/storage.module.js';
     DatabaseModule,
     VideoProcessingModule,
     StorageModule,
+    DeepgramModule,
   ],
   controllers: [AppController],
   providers: [AppService],
