@@ -9,6 +9,7 @@ import { MediaService } from '../media/media.service.js';
 
 import { OpenAIService } from '../openai/openai.service.js';
 import { ClipSelectionService } from '../clip-selection/clip-selection.service.js';
+import { PrismaService } from '../database/prisma.service.js';
 
 @Processor('video-processing', {
   concurrency: 2,
@@ -19,6 +20,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly media: MediaService,
     private readonly openAI: OpenAIService,
     private readonly clipSelection: ClipSelectionService,
+    private readonly prisma: PrismaService,
   ) {
     super();
   }
@@ -40,6 +42,15 @@ export class VideoProcessingProcessor extends WorkerHost {
     const audioPath = join(workDir, 'audio.mp3');
 
     try {
+      await this.prisma.video.update({
+        where: {
+          id: job.data.videoId,
+        },
+        data: {
+          status: 'PROCESSING',
+        },
+      });
+
       // 1. Download source video from R2
       await this.storage.downloadFile(job.data.sourceKey, inputPath);
 
@@ -74,6 +85,16 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       if (selection.clips.length === 0) {
         console.log('No suitable clips were found by AI.');
+
+        await this.prisma.video.update({
+          where: {
+            id: job.data.videoId,
+          },
+          data: {
+            status: 'COMPLETED',
+          },
+        });
+
         return;
       }
 
@@ -122,9 +143,43 @@ export class VideoProcessingProcessor extends WorkerHost {
         }
 
         console.log(`Clip ${clipNumber} upload verified successfully.`);
+
+        await this.prisma.clip.create({
+          data: {
+            videoId: job.data.videoId,
+            title: clip.title,
+            reason: clip.reason,
+            startTime: clip.start,
+            endTime: clip.end,
+            duration: clip.end - clip.start,
+            storageKey: clipKey,
+          },
+        });
+
+        console.log(`Clip ${clipNumber} metadata saved to database.`);
       }
 
+      await this.prisma.video.update({
+        where: {
+          id: job.data.videoId,
+        },
+        data: {
+          status: 'COMPLETED',
+        },
+      });
+
       console.log(`Finished processing video: ${job.data.videoId}`);
+    } catch (error) {
+      await this.prisma.video.update({
+        where: {
+          id: job.data.videoId,
+        },
+        data: {
+          status: 'FAILED',
+        },
+      });
+
+      throw error;
     } finally {
       // 5. Clean up temporary files
       await rm(workDir, {

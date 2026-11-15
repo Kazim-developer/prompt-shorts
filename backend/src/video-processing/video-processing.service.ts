@@ -1,18 +1,41 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { PrismaService } from '../database/prisma.service.js';
+import { R2StorageService } from '../storage/r2-storage.service.js';
+
+import { randomUUID } from 'node:crypto';
+import { extname } from 'node:path';
 
 @Injectable()
 export class VideoProcessingService {
   constructor(
     @InjectQueue('video-processing')
     private readonly videoQueue: Queue,
+    private readonly prisma: PrismaService,
+    private readonly storage: R2StorageService,
   ) {}
 
-  async addJob(videoId: string, sourceKey: string, prompt: string) {
-    return this.videoQueue.add(
+  async addJob(sourceKey: string, prompt: string) {
+    const video = await this.prisma.video.create({
+      data: {
+        sourceKey,
+        prompt,
+        status: 'PENDING',
+      },
+    });
+
+    const job = await this.videoQueue.add(
       'process-video',
-      { videoId, sourceKey, prompt },
+      {
+        videoId: video.id,
+        sourceKey,
+        prompt,
+      },
       {
         attempts: 3,
         backoff: {
@@ -23,5 +46,66 @@ export class VideoProcessingService {
         removeOnFail: 500,
       },
     );
+
+    return {
+      video,
+      job,
+    };
+  }
+
+  async getVideoById(videoId: string) {
+    const video = await this.prisma.video.findUnique({
+      where: {
+        id: videoId,
+      },
+      include: {
+        clips: true,
+      },
+    });
+
+    if (!video) {
+      throw new NotFoundException('Video not found');
+    }
+
+    const clips = await Promise.all(
+      video.clips.map(async (clip) => ({
+        ...clip,
+        url: await this.storage.createPresignedDownloadUrl(clip.storageKey),
+      })),
+    );
+
+    return {
+      ...video,
+      clips,
+    };
+  }
+
+  async createUploadUrl(fileName: string, contentType: string) {
+    if (!fileName || !contentType) {
+      throw new BadRequestException('File name and content type are required');
+    }
+
+    if (!contentType.startsWith('video/')) {
+      throw new BadRequestException('Only video files are allowed');
+    }
+
+    const extension = extname(fileName).toLowerCase();
+
+    if (!/^\.[a-z0-9]{1,10}$/.test(extension)) {
+      throw new BadRequestException('Invalid video file extension');
+    }
+
+    const key = `uploads/${randomUUID()}${extension}`;
+
+    const uploadUrl = await this.storage.createPresignedUploadUrl(
+      key,
+      contentType,
+    );
+
+    return {
+      uploadUrl,
+      key,
+      expiresIn: 3600,
+    };
   }
 }

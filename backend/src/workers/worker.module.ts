@@ -6,6 +6,7 @@ import { StorageModule } from '../storage/storage.module.js';
 import { MediaModule } from '../media/media.module.js';
 import { OpenAIModule } from '../openai/openai.module.js';
 import { ClipSelectionModule } from '../clip-selection/clip-selection.module.js';
+import { DatabaseModule } from '../database/database.module.js';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { ClipSelectionModule } from '../clip-selection/clip-selection.module.js'
     MediaModule,
     OpenAIModule,
     ClipSelectionModule,
+    DatabaseModule,
   ],
   providers: [VideoProcessingProcessor],
 })

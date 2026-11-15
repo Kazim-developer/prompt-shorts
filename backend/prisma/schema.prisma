@@ -11,3 +11,40 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+
+enum VideoStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Video {
+  id          String      @id @default(cuid())
+  sourceKey   String
+  prompt      String
+  status      VideoStatus @default(PENDING)
+  clips       Clip[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("videos")
+}
+
+model Clip {
+  id        String   @id @default(cuid())
+  videoId   String
+  video     Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  title     String
+  reason    String
+  startTime Float
+  endTime   Float
+  duration  Float
+  storageKey String
+
+  createdAt DateTime @default(now())
+
+  @@map("clips")
+}

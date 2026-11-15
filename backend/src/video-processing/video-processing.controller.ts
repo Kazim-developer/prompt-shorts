@@ -1,4 +1,4 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param } from '@nestjs/common';
 import { VideoProcessingService } from './video-processing.service.js';
 
 @Controller('video-processing')
@@ -9,19 +9,29 @@ export class VideoProcessingController {
 
   @Post('test')
   async testQueue(
-    @Body('videoId') videoId: string,
     @Body('sourceKey') sourceKey: string,
     @Body('prompt') prompt: string,
   ) {
-    const job = await this.videoProcessingService.addJob(
-      videoId,
-      sourceKey,
-      prompt,
-    );
+    const result = await this.videoProcessingService.addJob(sourceKey, prompt);
 
     return {
-      message: 'Job added successfully',
-      jobId: job.id,
+      message: 'Video processing job added successfully',
+      videoId: result.video.id,
+      status: result.video.status,
+      jobId: result.job.id,
     };
+  }
+
+  @Get(':videoId')
+  async getVideo(@Param('videoId') videoId: string) {
+    return this.videoProcessingService.getVideoById(videoId);
+  }
+
+  @Post('upload-url')
+  async createUploadUrl(
+    @Body('fileName') fileName: string,
+    @Body('contentType') contentType: string,
+  ) {
+    return this.videoProcessingService.createUploadUrl(fileName, contentType);
   }
 }
