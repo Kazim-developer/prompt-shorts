@@ -8,7 +8,7 @@ import {
   type ClipSelection,
 } from './clip-selection.schema.js';
 
-import type { TranscriptWord } from '../openai/openai.service.js';
+import type { TranscriptionWord } from '../transcription/transcription.types.js';
 
 @Injectable()
 export class ClipSelectionService {
@@ -22,7 +22,7 @@ export class ClipSelectionService {
 
   async selectClips(
     prompt: string,
-    words: TranscriptWord[],
+    words: TranscriptionWord[],
     videoDuration: number,
   ): Promise<ClipSelection> {
     const response = await this.client.responses.parse({

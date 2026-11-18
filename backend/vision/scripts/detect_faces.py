@@ -7,13 +7,13 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
+from face_tracker import FaceTracker
 
 MODEL_PATH = (
     Path(__file__).parent.parent
     / "models"
     / "blaze_face_short_range.tflite"
 )
-
 
 def detect_faces(video_path: str) -> None:
     if not MODEL_PATH.exists():
@@ -49,8 +49,10 @@ def detect_faces(video_path: str) -> None:
 
     detector = vision.FaceDetector.create_from_options(options)
 
+    tracker = FaceTracker(iou_threshold=0.3)
+
     try:
-        sample_interval = 1.0
+        sample_interval = 0.2
         sample_time = 0.0
 
         while sample_time < duration:
@@ -78,6 +80,18 @@ def detect_faces(video_path: str) -> None:
             )
 
             faces = result.detections or []
+
+            detections = [
+                (
+                    face.bounding_box.origin_x,
+                    face.bounding_box.origin_y,
+                    face.bounding_box.width,
+                    face.bounding_box.height,
+                )
+                for face in faces
+            ]
+
+            tracks = tracker.update(detections)
 
             print(f"\nTime: {sample_time:.2f}s")
             print(f"Faces detected: {len(faces)}")
@@ -116,6 +130,10 @@ def detect_faces(video_path: str) -> None:
                     f"height={bounding_box.height}"
                 )
                 print(f"  Confidence: {confidence:.3f}")
+
+                for track in tracks:
+                    print(f"Track ID: {track.track_id}")
+                    print(f"Bounding box: {track.bounding_box}")
 
             sample_time += sample_interval
 

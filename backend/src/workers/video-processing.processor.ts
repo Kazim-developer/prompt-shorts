@@ -12,6 +12,9 @@ import { ClipSelectionService } from '../clip-selection/clip-selection.service.j
 import { PrismaService } from '../database/prisma.service.js';
 import { DeepgramService } from '../deepgram/deepgram.service.js';
 
+import type { TranscriptionWord } from '../transcription/transcription.types.js';
+import { writeFile } from 'node:fs/promises';
+
 @Processor('video-processing', {
   concurrency: 2,
 })
@@ -68,25 +71,64 @@ export class VideoProcessingProcessor extends WorkerHost {
       await this.media.extractAudio(inputPath, audioPath);
       console.log('Audio extracted successfully.');
 
-      const transcription = await this.openAI.transcribeAudio(audioPath);
-
       const deepgramTranscription =
         await this.deepgram.transcribeAudio(audioPath);
 
       console.log(
-        'Deepgram transcription response:',
-        JSON.stringify(deepgramTranscription, null, 2),
+        'Deepgram response structure:',
+        JSON.stringify(deepgramTranscription, null, 2).slice(0, 10000),
       );
 
-      console.log('Transcription completed successfully.');
-      console.log('Detected language:', transcription.language);
-      console.log('Transcript:', transcription.text);
-      console.log('Timestamped segments:', transcription.segments);
-      console.log('Word timestamps:', transcription.words);
+      if (!('results' in deepgramTranscription)) {
+        throw new Error('Deepgram did not return transcription results.');
+      }
+
+      const channel = deepgramTranscription.results.channels?.[0];
+      const alternative = channel?.alternatives?.[0];
+      const deepgramWords = alternative?.words;
+
+      if (!deepgramWords) {
+        throw new Error(
+          'Deepgram did not return any word-level transcription.',
+        );
+      }
+
+      const words: TranscriptionWord[] = deepgramWords.map((word) => {
+        if (word.start === undefined || word.end === undefined) {
+          throw new Error('Deepgram returned a word without timestamps.');
+        }
+
+        if (word.word === undefined) {
+          throw new Error('Deepgram returned a word without text.');
+        }
+
+        let text = word.word;
+
+        if ('punctuated_word' in word) {
+          const punctuatedWord = word.punctuated_word;
+
+          if (typeof punctuatedWord === 'string') {
+            text = punctuatedWord;
+          }
+        }
+
+        return {
+          word: text,
+          start: word.start,
+          end: word.end,
+          speaker: word.speaker,
+          speakerConfidence: word.speaker_confidence,
+        };
+      });
+
+      await writeFile(
+        join(process.cwd(), 'vision/output/transcription.json'),
+        JSON.stringify(words, null, 2),
+      );
 
       const selection = await this.clipSelection.selectClips(
         job.data.prompt,
-        transcription.words,
+        words,
         sourceMetadata.durationSeconds,
       );
 

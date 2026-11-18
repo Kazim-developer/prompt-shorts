@@ -1,0 +1,7 @@
+{
+  "video": "test-assets/speech-video.mp4",
+  "sampleInterval": 0.1,
+  "mouthThreshold": 0.08,
+  "timeline": [],
+  "segments": []
+}
