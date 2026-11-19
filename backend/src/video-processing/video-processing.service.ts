@@ -37,6 +37,7 @@ export class VideoProcessingService {
         prompt,
       },
       {
+        jobId: video.id,
         attempts: 3,
         backoff: {
           type: 'exponential',

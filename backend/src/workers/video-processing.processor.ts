@@ -1,5 +1,5 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
+import { Job, DelayedError } from 'bullmq';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,10 @@ import { DeepgramService } from '../deepgram/deepgram.service.js';
 
 import type { TranscriptionWord } from '../transcription/transcription.types.js';
 import { writeFile } from 'node:fs/promises';
+
+import { setInterval, clearInterval } from 'node:timers';
+
+import { randomUUID } from 'node:crypto';
 
 @Processor('video-processing', {
   concurrency: 2,
@@ -36,9 +40,15 @@ export class VideoProcessingProcessor extends WorkerHost {
       sourceKey: string;
       prompt: string;
     }>,
+    token?: string,
   ): Promise<void> {
     console.log(`Processing video: ${job.data.videoId}`);
     console.log(`Job ID: ${job.id}`);
+
+    console.log('Attempt:', job.attemptsMade + 1);
+    console.log('Maximum attempts:', job.opts.attempts);
+
+    const processingToken = randomUUID();
 
     const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
 
@@ -48,15 +58,175 @@ export class VideoProcessingProcessor extends WorkerHost {
 
     console.log('Audio file being transcribed:', audioPath);
 
+    let leaseLost = false;
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+    let heartbeatInProgress = false;
+    let heartbeatPromise: Promise<void> | null = null;
+
     try {
-      await this.prisma.video.update({
+      const video = await this.prisma.video.findUnique({
         where: {
           id: job.data.videoId,
         },
+      });
+
+      if (!video) {
+        throw new Error(`Video not found: ${job.data.videoId}`);
+      }
+
+      if (video.deletedAt) {
+        console.log(`Video already deleted. Skipping: ${video.id}`);
+        return;
+      }
+
+      if (video.status === 'COMPLETED') {
+        console.log(`Video already completed. Skipping: ${video.id}`);
+        return;
+      }
+
+      const now = new Date();
+
+      const claim = await this.prisma.video.updateMany({
+        where: {
+          id: job.data.videoId,
+          deletedAt: null,
+          OR: [
+            { status: 'PENDING' },
+            { status: 'FAILED' },
+            {
+              status: 'PROCESSING',
+              processingLeaseExpiresAt: {
+                lte: now,
+              },
+            },
+          ],
+        },
         data: {
           status: 'PROCESSING',
+          processingJobId: String(job.id),
+          processingStartedAt: now,
+          processingEndedAt: null,
+          processingToken,
+          processingLeaseExpiresAt: new Date(now.getTime() + 2 * 60 * 1000),
         },
       });
+
+      if (claim.count === 0) {
+        const latestVideo = await this.prisma.video.findUnique({
+          where: {
+            id: job.data.videoId,
+          },
+        });
+
+        if (!latestVideo || latestVideo.deletedAt) {
+          console.log(
+            `Video no longer exists or was deleted. Skipping: ${job.data.videoId}`,
+          );
+          return;
+        }
+
+        if (latestVideo.status === 'COMPLETED') {
+          console.log(`Video already completed. Skipping: ${job.data.videoId}`);
+          return;
+        }
+
+        const now = new Date();
+
+        if (
+          latestVideo.status === 'PROCESSING' &&
+          latestVideo.processingLeaseExpiresAt &&
+          latestVideo.processingLeaseExpiresAt > now
+        ) {
+          if (!token) {
+            throw new Error('BullMQ lock token is unavailable.');
+          }
+
+          console.log(
+            `Another worker owns this video. Delaying job: ${job.data.videoId}`,
+          );
+
+          await job.moveToDelayed(Date.now() + 30_000, token);
+
+          throw new DelayedError();
+        }
+
+        throw new Error(
+          `Could not claim video for processing: ${job.data.videoId}`,
+        );
+      }
+
+      heartbeat = setInterval(() => {
+        if (heartbeatInProgress) {
+          return;
+        }
+
+        heartbeatInProgress = true;
+
+        heartbeatPromise = (async () => {
+          try {
+            const renewal = await this.prisma.video.updateMany({
+              where: {
+                id: job.data.videoId,
+                status: 'PROCESSING',
+                processingToken,
+                processingJobId: String(job.id),
+                processingLeaseExpiresAt: {
+                  gt: new Date(),
+                },
+                deletedAt: null,
+              },
+              data: {
+                processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
+              },
+            });
+
+            if (renewal.count === 0) {
+              leaseLost = true;
+              console.error(`Processing lease lost: ${job.data.videoId}`);
+              clearInterval(heartbeat);
+            }
+          } catch (error) {
+            console.error(
+              `Temporary heartbeat renewal failure for video ${job.data.videoId}:`,
+              error,
+            );
+          } finally {
+            heartbeatInProgress = false;
+          }
+        })();
+      }, 30_000);
+
+      const assertLeaseOwnership = async () => {
+        if (leaseLost) {
+          throw new Error(`Processing lease lost: ${job.data.videoId}`);
+        }
+
+        const video = await this.prisma.video.findFirst({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            processingLeaseExpiresAt: {
+              gt: new Date(),
+            },
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+          },
+        });
+
+        if (!video) {
+          leaseLost = true;
+          throw new Error(
+            `Processing lease no longer owned: ${job.data.videoId}`,
+          );
+        }
+      };
+
+      await assertLeaseOwnership();
 
       // 1. Download source video from R2
       await this.storage.downloadFile(job.data.sourceKey, inputPath);
@@ -140,14 +310,33 @@ export class VideoProcessingProcessor extends WorkerHost {
       if (selection.clips.length === 0) {
         console.log('No suitable clips were found by AI.');
 
-        await this.prisma.video.update({
+        await assertLeaseOwnership();
+
+        const completion = await this.prisma.video.updateMany({
           where: {
             id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            processingLeaseExpiresAt: {
+              gt: new Date(),
+            },
+            deletedAt: null,
           },
           data: {
             status: 'COMPLETED',
+            processingEndedAt: new Date(),
+            processingJobId: null,
+            processingToken: null,
+            processingLeaseExpiresAt: null,
           },
         });
+
+        if (completion.count === 0) {
+          throw new Error(
+            `Could not complete video because processing ownership was lost: ${job.data.videoId}`,
+          );
+        }
 
         return;
       }
@@ -183,7 +372,9 @@ export class VideoProcessingProcessor extends WorkerHost {
         // Upload clip to R2
         const clipBuffer = await readFile(clipOutputPath);
 
-        const clipKey = `videos/${job.data.videoId}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
+        const clipKey = `videos/${job.data.videoId}/attempts/${processingToken}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
+
+        await assertLeaseOwnership();
 
         await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
 
@@ -198,43 +389,151 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} upload verified successfully.`);
 
-        await this.prisma.clip.create({
-          data: {
-            videoId: job.data.videoId,
-            title: clip.title,
-            reason: clip.reason,
-            startTime: clip.start,
-            endTime: clip.end,
-            duration: clip.end - clip.start,
-            storageKey: clipKey,
-          },
+        await this.prisma.$transaction(async (tx) => {
+          const ownership = await tx.video.updateMany({
+            where: {
+              id: job.data.videoId,
+              status: 'PROCESSING',
+              processingJobId: String(job.id),
+              processingToken,
+              processingLeaseExpiresAt: {
+                gt: new Date(),
+              },
+              deletedAt: null,
+            },
+            data: {
+              processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
+            },
+          });
+
+          if (ownership.count === 0) {
+            leaseLost = true;
+
+            throw new Error(
+              `Processing ownership lost before saving clip metadata: ${job.data.videoId}`,
+            );
+          }
+
+          await tx.clip.upsert({
+            where: {
+              videoId_clipIndex: {
+                videoId: job.data.videoId,
+                clipIndex: clipNumber,
+              },
+            },
+            create: {
+              videoId: job.data.videoId,
+              clipIndex: clipNumber,
+              title: clip.title,
+              reason: clip.reason,
+              startTime: clip.start,
+              endTime: clip.end,
+              duration: clip.end - clip.start,
+              storageKey: clipKey,
+            },
+            update: {
+              title: clip.title,
+              reason: clip.reason,
+              startTime: clip.start,
+              endTime: clip.end,
+              duration: clip.end - clip.start,
+              storageKey: clipKey,
+            },
+          });
         });
 
         console.log(`Clip ${clipNumber} metadata saved to database.`);
       }
 
-      await this.prisma.video.update({
+      await assertLeaseOwnership();
+
+      const completion = await this.prisma.video.updateMany({
         where: {
           id: job.data.videoId,
+          status: 'PROCESSING',
+          processingJobId: String(job.id),
+          processingToken,
+          processingLeaseExpiresAt: {
+            gt: new Date(),
+          },
+          deletedAt: null,
         },
         data: {
           status: 'COMPLETED',
+          processingEndedAt: new Date(),
+          processingJobId: null,
+          processingToken: null,
+          processingLeaseExpiresAt: null,
         },
       });
+
+      if (completion.count === 0) {
+        throw new Error(
+          `Could not complete video because processing ownership was lost: ${job.data.videoId}`,
+        );
+      }
 
       console.log(`Finished processing video: ${job.data.videoId}`);
     } catch (error) {
-      await this.prisma.video.update({
-        where: {
-          id: job.data.videoId,
-        },
-        data: {
-          status: 'FAILED',
-        },
+      if (error instanceof DelayedError) {
+        throw error;
+      }
+
+      console.error('Video processing failed:', {
+        videoId: job.data.videoId,
+        jobId: job.id,
+        attempt: job.attemptsMade + 1,
+        error,
       });
+
+      const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+
+      if (isFinalAttempt) {
+        await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            deletedAt: null,
+          },
+          data: {
+            status: 'FAILED',
+            processingEndedAt: new Date(),
+            processingJobId: null,
+            processingToken: null,
+            processingLeaseExpiresAt: null,
+          },
+        });
+      } else {
+        await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            deletedAt: null,
+          },
+          data: {
+            status: 'FAILED',
+            processingEndedAt: new Date(),
+            processingJobId: null,
+            processingToken: null,
+            processingLeaseExpiresAt: null,
+          },
+        });
+      }
 
       throw error;
     } finally {
+      if (heartbeat) {
+        clearInterval(heartbeat);
+      }
+
+      if (heartbeatPromise) {
+        await heartbeatPromise;
+      }
+
       // 5. Clean up temporary files
       await rm(workDir, {
         recursive: true,

@@ -1,1 +1,1164 @@
-[]
+[
+  {
+    "word": "میں",
+    "start": 0,
+    "end": 0.16,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بار",
+    "start": 0.16,
+    "end": 0.48,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بار",
+    "start": 0.48,
+    "end": 0.71999997,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپنی",
+    "start": 0.71999997,
+    "end": 0.88,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ویڈیوز",
+    "start": 0.88,
+    "end": 1.12,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 1.12,
+    "end": 1.36,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہتا",
+    "start": 1.36,
+    "end": 1.52,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہوں",
+    "start": 1.52,
+    "end": 1.76,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 1.76,
+    "end": 2.1599998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اگر",
+    "start": 2.1599998,
+    "end": 2.48,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 2.48,
+    "end": 2.8799999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کی",
+    "start": 2.8799999,
+    "end": 3.1999998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بیٹی",
+    "start": 3.1999998,
+    "end": 3.4399998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "یا",
+    "start": 3.4399998,
+    "end": 3.84,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بیٹا",
+    "start": 3.84,
+    "end": 4.08,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کسی",
+    "start": 4.08,
+    "end": 6.08,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اس",
+    "start": 6.08,
+    "end": 6.3199997,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "طرح",
+    "start": 6.3199997,
+    "end": 6.48,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کے",
+    "start": 6.48,
+    "end": 6.72,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "افیئر",
+    "start": 6.72,
+    "end": 6.96,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 6.96,
+    "end": 7.2,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "انوالو",
+    "start": 7.2,
+    "end": 7.68,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 7.68,
+    "end": 8.24,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اور",
+    "start": 8.559999,
+    "end": 8.96,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 8.96,
+    "end": 9.759999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "جذباتی",
+    "start": 9.92,
+    "end": 10.48,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "طور",
+    "start": 10.48,
+    "end": 10.8,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پہ",
+    "start": 10.8,
+    "end": 11.04,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہیں",
+    "start": 11.04,
+    "end": 11.2,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "علمی",
+    "start": 11.2,
+    "end": 11.5199995,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "طور",
+    "start": 11.5199995,
+    "end": 11.84,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پہ",
+    "start": 11.84,
+    "end": 12.08,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "یہ",
+    "start": 12.08,
+    "end": 12.24,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سمجھتے",
+    "start": 12.24,
+    "end": 12.559999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 12.559999,
+    "end": 12.96,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 12.96,
+    "end": 13.28,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بندہ",
+    "start": 13.28,
+    "end": 13.5199995,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سوٹیبل",
+    "start": 13.5199995,
+    "end": 14.24,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 14.24,
+    "end": 14.639999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پھر",
+    "start": 14.605,
+    "end": 14.844999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ان",
+    "start": 14.844999,
+    "end": 15.005,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "چکروں",
+    "start": 15.005,
+    "end": 15.245,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 15.245,
+    "end": 15.485,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہ",
+    "start": 15.485,
+    "end": 15.6449995,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پڑیں",
+    "start": 15.6449995,
+    "end": 15.724999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 15.724999,
+    "end": 16.045,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 16.045,
+    "end": 16.285,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "جو",
+    "start": 16.285,
+    "end": 16.525,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "مغل",
+    "start": 16.525,
+    "end": 16.925,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "خاندان",
+    "start": 16.925,
+    "end": 17.244999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سے",
+    "start": 17.244999,
+    "end": 17.645,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہوں",
+    "start": 17.645,
+    "end": 18.125,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "یہ",
+    "start": 18.285,
+    "end": 18.605,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سید",
+    "start": 18.605,
+    "end": 19.005,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 19.005,
+    "end": 19.244999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "یہ",
+    "start": 19.244999,
+    "end": 19.485,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "راجع",
+    "start": 19.485,
+    "end": 19.965,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 19.965,
+    "end": 20.445,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "حمد",
+    "start": 20.445,
+    "end": 20.845,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تو",
+    "start": 20.845,
+    "end": 20.925,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہیں",
+    "start": 20.925,
+    "end": 21.005,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ایسے",
+    "start": 21.005,
+    "end": 21.244999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کرتے",
+    "start": 21.244999,
+    "end": 21.485,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ان",
+    "start": 21.485,
+    "end": 21.724998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "چکروں",
+    "start": 21.724998,
+    "end": 21.885,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سے",
+    "start": 21.885,
+    "end": 22.125,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نکلیں",
+    "start": 22.125,
+    "end": 22.285,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تعلیم",
+    "start": 22.285,
+    "end": 22.605,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اتنی",
+    "start": 22.605,
+    "end": 23.085,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بڑی",
+    "start": 23.085,
+    "end": 23.325,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "چیز",
+    "start": 23.325,
+    "end": 23.564999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 23.564999,
+    "end": 24.204998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 24.205,
+    "end": 24.445,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "یہ",
+    "start": 24.445,
+    "end": 24.685,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ان",
+    "start": 24.685,
+    "end": 24.925,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تمام",
+    "start": 24.925,
+    "end": 25.164999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "چیزوں",
+    "start": 25.164999,
+    "end": 25.404999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سے",
+    "start": 25.404999,
+    "end": 25.724998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بندے",
+    "start": 25.724998,
+    "end": 25.884998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کو",
+    "start": 25.884998,
+    "end": 26.605,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "جو",
+    "start": 26.685,
+    "end": 27.005,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 27.005,
+    "end": 27.164999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "وہ",
+    "start": 27.164999,
+    "end": 27.404999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ماورہ",
+    "start": 27.404999,
+    "end": 28.044998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کر",
+    "start": 28.044998,
+    "end": 28.285,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دیتی",
+    "start": 28.285,
+    "end": 28.445,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 28.445,
+    "end": 28.765,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پھر",
+    "start": 28.765,
+    "end": 29.005,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 29.005,
+    "end": 29.244999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ضد",
+    "start": 29.244999,
+    "end": 29.564999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہ",
+    "start": 29.564999,
+    "end": 29.805,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کریں",
+    "start": 29.805,
+    "end": 30.125,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "لڑکا",
+    "start": 30.39,
+    "end": 30.869999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اچھا",
+    "start": 30.869999,
+    "end": 31.189999,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 31.189999,
+    "end": 31.83,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ٹھیک",
+    "start": 32.07,
+    "end": 32.309998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 32.309998,
+    "end": 32.55,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 32.55,
+    "end": 32.71,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سمجھتے",
+    "start": 32.71,
+    "end": 32.95,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 32.95,
+    "end": 33.19,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دیندار",
+    "start": 33.19,
+    "end": 33.43,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بھی",
+    "start": 33.43,
+    "end": 33.75,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 33.75,
+    "end": 34.309998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اگر",
+    "start": 34.309998,
+    "end": 34.63,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 34.63,
+    "end": 34.87,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دیندار",
+    "start": 34.87,
+    "end": 35.19,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہیں",
+    "start": 35.19,
+    "end": 35.59,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 35.59,
+    "end": 35.91,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کے",
+    "start": 35.91,
+    "end": 36.15,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "لیے",
+    "start": 36.15,
+    "end": 36.23,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ٹھیک",
+    "start": 36.23,
+    "end": 36.47,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 36.47,
+    "end": 36.79,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پھر",
+    "start": 36.79,
+    "end": 36.95,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 36.95,
+    "end": 37.19,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کسی",
+    "start": 37.19,
+    "end": 37.43,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اور",
+    "start": 37.43,
+    "end": 37.59,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ضد",
+    "start": 37.59,
+    "end": 37.829998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 37.829998,
+    "end": 37.91,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہ",
+    "start": 37.91,
+    "end": 37.989998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "پڑیں",
+    "start": 37.989998,
+    "end": 38.15,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 38.15,
+    "end": 38.39,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 38.39,
+    "end": 38.47,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نے",
+    "start": 38.47,
+    "end": 38.55,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تو",
+    "start": 38.55,
+    "end": 38.71,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپنے",
+    "start": 38.71,
+    "end": 38.87,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بہن",
+    "start": 38.87,
+    "end": 39.35,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کو",
+    "start": 39.35,
+    "end": 39.51,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "زبان",
+    "start": 39.51,
+    "end": 39.67,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دی",
+    "start": 39.67,
+    "end": 39.989998,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہوئی",
+    "start": 39.989998,
+    "end": 40.15,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تھی",
+    "start": 40.15,
+    "end": 40.71,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "میں",
+    "start": 40.455,
+    "end": 40.695004,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نے",
+    "start": 40.695004,
+    "end": 40.855003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تو",
+    "start": 40.855003,
+    "end": 40.935,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپنے",
+    "start": 40.935,
+    "end": 41.095,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بھائی",
+    "start": 41.095,
+    "end": 41.255,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کو",
+    "start": 41.255,
+    "end": 41.495003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دی",
+    "start": 41.495003,
+    "end": 41.655003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہوئی",
+    "start": 41.655003,
+    "end": 41.815002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "تھی",
+    "start": 41.815002,
+    "end": 41.975002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہیں",
+    "start": 41.975002,
+    "end": 42.295002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "زندگی",
+    "start": 42.295002,
+    "end": 42.695004,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 42.695004,
+    "end": 43.015003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کے",
+    "start": 43.015003,
+    "end": 43.095,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بہن",
+    "start": 43.095,
+    "end": 43.335003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بھائی",
+    "start": 43.335003,
+    "end": 43.495003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نے",
+    "start": 43.495003,
+    "end": 43.735,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نہیں",
+    "start": 43.735,
+    "end": 43.815002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "گزارنی",
+    "start": 43.815002,
+    "end": 44.295002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "انہوں",
+    "start": 44.295002,
+    "end": 45.175003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "نے",
+    "start": 45.175003,
+    "end": 45.415,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "گزارنی",
+    "start": 45.415,
+    "end": 45.815002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "ہے",
+    "start": 45.815002,
+    "end": 45.975002,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "بچوں",
+    "start": 45.975002,
+    "end": 46.215,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کو",
+    "start": 46.215,
+    "end": 46.615,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپ",
+    "start": 46.615,
+    "end": 46.935,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "سپیس",
+    "start": 46.935,
+    "end": 47.415,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "دیں",
+    "start": 47.415,
+    "end": 47.655003,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کہ",
+    "start": 47.655003,
+    "end": 47.735,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "وہ",
+    "start": 47.735,
+    "end": 47.895,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "اپنی",
+    "start": 47.895,
+    "end": 48.055,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "مرضی",
+    "start": 48.055,
+    "end": 48.215,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کی",
+    "start": 48.215,
+    "end": 48.455,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "شادی",
+    "start": 48.455,
+    "end": 48.615,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "کر",
+    "start": 48.615,
+    "end": 48.935,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  },
+  {
+    "word": "لیں",
+    "start": 48.935,
+    "end": 50.695,
+    "speaker": 0,
+    "speakerConfidence": 0.98
+  }
+]
