@@ -8,6 +8,9 @@ import { OpenAIModule } from '../openai/openai.module.js';
 import { ClipSelectionModule } from '../clip-selection/clip-selection.module.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { DeepgramModule } from '../deepgram/deepgram.module.js';
+import { VideoCleanupService } from '../video-cleanup/video-cleanup.service.js';
+import { VideoCleanupProcessor } from '../video-cleanup/video-cleanup.processor.js';
+import { VideoCleanupScheduler } from '../video-cleanup/video-cleanup.scheduler.js';
 
 @Module({
   imports: [
@@ -41,6 +44,9 @@ import { DeepgramModule } from '../deepgram/deepgram.module.js';
     BullModule.registerQueue({
       name: 'video-processing',
     }),
+    BullModule.registerQueue({
+      name: 'video-cleanup',
+    }),
     StorageModule,
     MediaModule,
     OpenAIModule,
@@ -48,6 +54,11 @@ import { DeepgramModule } from '../deepgram/deepgram.module.js';
     DatabaseModule,
     DeepgramModule,
   ],
-  providers: [VideoProcessingProcessor],
+  providers: [
+    VideoProcessingProcessor,
+    VideoCleanupService,
+    VideoCleanupProcessor,
+    VideoCleanupScheduler,
+  ],
 })
 export class WorkerModule {}

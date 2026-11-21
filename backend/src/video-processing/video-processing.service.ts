@@ -21,11 +21,16 @@ export class VideoProcessingService {
   ) {}
 
   async addJob(sourceKey: string, prompt: string) {
+    if (!(await this.storage.fileExists(sourceKey))) {
+      throw new BadRequestException('Uploaded video not found in storage');
+    }
+
     const video = await this.prisma.video.create({
       data: {
         sourceKey,
         prompt,
         status: 'PENDING',
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
     });
 

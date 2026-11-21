@@ -9,7 +9,11 @@ import { DeleteObjectCommand } from '@aws-sdk/client-s3';
 
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 
-import { HeadObjectCommand } from '@aws-sdk/client-s3';
+import {
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  DeleteObjectsCommand,
+} from '@aws-sdk/client-s3';
 
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
@@ -72,6 +76,44 @@ export class R2StorageService {
         Key: key,
       }),
     );
+  }
+
+  async deleteFilesByPrefix(prefix: string): Promise<void> {
+    let continuationToken: string | undefined;
+
+    do {
+      const response = await this.s3Client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucketName,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+
+      const objects = (response.Contents ?? [])
+        .filter((object) => object.Key)
+        .map((object) => ({ Key: object.Key! }));
+
+      if (objects.length > 0) {
+        const result = await this.s3Client.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucketName,
+            Delete: {
+              Objects: objects,
+              Quiet: false,
+            },
+          }),
+        );
+
+        if (result.Errors?.length) {
+          throw new Error(
+            `Failed to delete ${result.Errors.length} R2 objects`,
+          );
+        }
+      }
+
+      continuationToken = response.NextContinuationToken;
+    } while (continuationToken);
   }
 
   async createPresignedDownloadUrl(key: string): Promise<string> {
