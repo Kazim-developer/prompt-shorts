@@ -1,25 +1,33 @@
 
 import cv2
 import mediapipe as mp
+import json
 
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-import json
+import argparse
+
+parser = argparse.ArgumentParser()
+
+parser.add_argument("--input", required=True)
+parser.add_argument("--output", required=True)
+
+args = parser.parse_args()
 
 MODEL_PATH = "vision/models/face_landmarker.task"
-VIDEO_PATH = "test-assets/speech-video.mp4"
+VIDEO_PATH = args.input
+OUTPUT_PATH = args.output
 
-BaseOptions = python.BaseOptions
-FaceLandmarker = vision.FaceLandmarker
-FaceLandmarkerOptions = vision.FaceLandmarkerOptions
-RunningMode = vision.RunningMode
+FRAME_INTERVAL = 0.1
+MAX_FACES = 10
 
-
-options = FaceLandmarkerOptions(
-    base_options=BaseOptions(model_asset_path=MODEL_PATH),
-    running_mode=RunningMode.VIDEO,
-    num_faces=1,
+options = vision.FaceLandmarkerOptions(
+    base_options=python.BaseOptions(
+        model_asset_path=MODEL_PATH
+    ),
+    running_mode=vision.RunningMode.VIDEO,
+    num_faces=MAX_FACES,
     output_face_blendshapes=True,
 )
 
@@ -29,23 +37,19 @@ if not cap.isOpened():
     raise RuntimeError(f"Could not open video: {VIDEO_PATH}")
 
 fps = cap.get(cv2.CAP_PROP_FPS)
-frame_interval = 0.1
+
+if fps <= 0:
+    raise RuntimeError("Invalid video FPS")
+
+timeline = []
 frame_index = 0
 next_sample_time = 0.0
 
-jaw_open_scores = []
+video_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+video_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-MOUTH_THRESHOLD = 0.08
+with vision.FaceLandmarker.create_from_options(options) as landmarker:
 
-active_frames = 0
-inactive_frames = 0
-
-previous_jaw_open = None
-jaw_changes = []
-
-jaw_timeline = []
-
-with FaceLandmarker.create_from_options(options) as landmarker:
     while True:
         success, frame = cap.read()
 
@@ -53,14 +57,19 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             break
 
         timestamp = frame_index / fps
+        frame_index += 1
 
         if timestamp + 1e-9 < next_sample_time:
-            frame_index += 1
             continue
 
-        next_sample_time += frame_interval
+        next_sample_time += FRAME_INTERVAL
 
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        height, width = frame.shape[:2]
+
+        rgb_frame = cv2.cvtColor(
+            frame,
+            cv2.COLOR_BGR2RGB,
+        )
 
         mp_image = mp.Image(
             image_format=mp.ImageFormat.SRGB,
@@ -72,122 +81,66 @@ with FaceLandmarker.create_from_options(options) as landmarker:
             int(timestamp * 1000),
         )
 
-        if result.face_blendshapes:
-            blendshapes = result.face_blendshapes[0]
+        faces = []
 
-            jaw_open = next(
-                (
-                    category.score
-                    for category in blendshapes
-                    if category.category_name == "jawOpen"
-                ),
-                0.0,
-            )
+        if result.face_landmarks:
 
-            jaw_timeline.append((timestamp, jaw_open))
+            for index, landmarks in enumerate(result.face_landmarks):
 
-            if previous_jaw_open is not None:
-                change = abs(jaw_open - previous_jaw_open)
-                jaw_changes.append(change)
+                x_values = [point.x for point in landmarks]
+                y_values = [point.y for point in landmarks]
 
-            previous_jaw_open = jaw_open
+                x1 = max(0, int(min(x_values) * width))
+                y1 = max(0, int(min(y_values) * height))
+                x2 = min(width, int(max(x_values) * width))
+                y2 = min(height, int(max(y_values) * height))
 
-            jaw_open_scores.append(jaw_open)
+                blendshapes = result.face_blendshapes[index]
 
-            if jaw_open >= MOUTH_THRESHOLD:
-                active_frames += 1
-            else:
-                inactive_frames += 1
+                jaw_open = next(
+                    (
+                        category.score
+                        for category in blendshapes
+                        if category.category_name == "jawOpen"
+                    ),
+                    0.0,
+                )
 
-        else:
-            print(f"Time: {timestamp:.2f}s | No face detected")
+                faces.append({
+                    "bbox": [x1, y1, x2 - x1, y2 - y1],
+                    "jawOpen": round(jaw_open, 4),
+                })
 
-        frame_index += 1
-
-if jaw_open_scores:
-    print(f"Frames analyzed: {len(jaw_open_scores)}")
-    print(f"Average jaw opening: {sum(jaw_open_scores) / len(jaw_open_scores):.3f}")
-    print(f"Maximum jaw opening: {max(jaw_open_scores):.3f}")
-    print(f"Minimum jaw opening: {min(jaw_open_scores):.3f}")
-
-total_frames = active_frames + inactive_frames
-
-print(f"Active mouth frames: {active_frames}")
-print(f"Inactive mouth frames: {inactive_frames}")
-
-if total_frames > 0:
-    print(
-        f"Active mouth percentage: "
-        f"{active_frames / total_frames * 100:.2f}%"
-    )
-else:
-    print("Active mouth percentage: N/A (no faces detected)")
-
-
-if jaw_changes:
-    print(f"Average jaw movement: {sum(jaw_changes) / len(jaw_changes):.4f}")
-    print(f"Maximum jaw movement: {max(jaw_changes):.4f}")
-
-
-raw_segments = []
-
-for timestamp, score in jaw_timeline:
-    if score >= MOUTH_THRESHOLD:
-        raw_segments.append({
-            "start": timestamp,
-            "end": timestamp + frame_interval,
+        timeline.append({
+            "timestamp": round(timestamp, 3),
+            "faces": faces,
         })
 
-# Merge nearby active samples.
-merged_segments = []
-
-for segment in raw_segments:
-    if (
-        merged_segments
-        and segment["start"] - merged_segments[-1]["end"] <= 0.2
-    ):
-        merged_segments[-1]["end"] = segment["end"]
-    else:
-        merged_segments.append(segment.copy())
-
-# Remove very short segments.
-MIN_DURATION = 0.2
-
-segments = [
-    segment
-    for segment in merged_segments
-    if segment["end"] - segment["start"] >= MIN_DURATION
-]
-
-print("\nFiltered Mouth Activity Segments:")
-
-for segment in segments:
-    duration = segment["end"] - segment["start"]
-
-    print(
-        f'{segment["start"]:.2f}s - '
-        f'{segment["end"]:.2f}s | '
-        f'Duration: {duration:.2f}s'
-    )
-
-# Export mouth activity timeline.
-output_data = {
-    "video": VIDEO_PATH,
-    "sampleInterval": frame_interval,
-    "mouthThreshold": MOUTH_THRESHOLD,
-    "timeline": [
-        {
-            "timestamp": timestamp,
-            "jawOpen": score,
-        }
-        for timestamp, score in jaw_timeline
-    ],
-    "segments": segments,
-}
-
-with open("vision/output/mouth_timeline.json", "w") as file:
-    json.dump(output_data, file, indent=2)
-
-print("\nMouth activity timeline exported successfully.")
+        if faces:
+            print(
+                f"{timestamp:.2f}s | "
+                f"{len(faces)} face(s) detected"
+            )
 
 cap.release()
+
+output_data = {
+    "video": VIDEO_PATH,
+    "videoWidth": video_width,
+    "videoHeight": video_height,
+    "sampleInterval": FRAME_INTERVAL,
+    "timeline": timeline,
+}
+
+with open(OUTPUT_PATH, "w") as file:
+    json.dump(output_data, file, indent=2)
+
+total_observations = sum(
+    len(frame["faces"])
+    for frame in timeline
+)
+
+print("\nFace analysis completed.")
+print(f"Frames sampled: {len(timeline)}")
+print(f"Face observations: {total_observations}")
+print(f"Output: {OUTPUT_PATH}")

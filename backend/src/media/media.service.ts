@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import type { CropTimeline } from './crop-timeline.interface.js';
+
+import { writeFile, unlink, readFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 const execFileAsync = promisify(execFile);
 
@@ -80,11 +84,121 @@ export class MediaService {
     };
   }
 
+  async generateCropTimeline(
+    inputPath: string,
+    workDir: string,
+  ): Promise<CropTimeline> {
+    const pythonPath = join(process.cwd(), 'vision', '.venv', 'bin', 'python');
+
+    const analyzeScriptPath = join(
+      process.cwd(),
+      'vision',
+      'scripts',
+      'analyze_mouth.py',
+    );
+
+    const cropScriptPath = join(
+      process.cwd(),
+      'vision',
+      'scripts',
+      'generate_crop_timeline.py',
+    );
+
+    const mouthTimelinePath = join(workDir, 'mouth-timeline.json');
+    const cropTimelinePath = join(workDir, 'crop-timeline.json');
+
+    // 1. Analyze faces and mouth movement.
+    await execFileAsync(pythonPath, [
+      analyzeScriptPath,
+      '--input',
+      inputPath,
+      '--output',
+      mouthTimelinePath,
+    ]);
+
+    // 2. Generate dynamic crop positions.
+    await execFileAsync(pythonPath, [
+      cropScriptPath,
+      '--input',
+      mouthTimelinePath,
+      '--output',
+      cropTimelinePath,
+    ]);
+
+    // 3. Load the generated crop timeline.
+    const timelineJson = await readFile(cropTimelinePath, 'utf8');
+
+    return JSON.parse(timelineJson) as CropTimeline;
+  }
+
+  private generateCropCommands(
+    cropTimeline: CropTimeline,
+    startSeconds: number,
+    endSeconds: number,
+  ): string {
+    const timeline = cropTimeline.timeline;
+
+    if (timeline.length === 0) {
+      throw new Error('Crop timeline is empty.');
+    }
+
+    const interpolateX = (timestamp: number): number => {
+      if (timestamp <= timeline[0].timestamp) {
+        return timeline[0].x;
+      }
+
+      const lastPosition = timeline[timeline.length - 1];
+
+      if (timestamp >= lastPosition.timestamp) {
+        return lastPosition.x;
+      }
+
+      let low = 0;
+      let high = timeline.length - 1;
+
+      while (low < high - 1) {
+        const middle = Math.floor((low + high) / 2);
+
+        if (timeline[middle].timestamp <= timestamp) {
+          low = middle;
+        } else {
+          high = middle;
+        }
+      }
+
+      const before = timeline[low];
+      const after = timeline[high];
+
+      const progress =
+        (timestamp - before.timestamp) / (after.timestamp - before.timestamp);
+
+      return before.x + (after.x - before.x) * progress;
+    };
+
+    const commands = [
+      `0.00 crop@dyn x ${Math.round(interpolateX(startSeconds))}`,
+      ...timeline
+        .filter(
+          (position) =>
+            position.timestamp > startSeconds &&
+            position.timestamp <= endSeconds,
+        )
+        .map((position) => {
+          const relativeTime = position.timestamp - startSeconds;
+
+          return `${relativeTime.toFixed(2)} crop@dyn x ${Math.round(position.x)}`;
+        }),
+    ];
+
+    return `${commands.join(';\n')};\n`;
+  }
+
   async extractClip(
     inputPath: string,
     outputPath: string,
     startSeconds: number,
     endSeconds: number,
+    cropTimeline?: CropTimeline,
   ): Promise<void> {
     if (
       !Number.isFinite(startSeconds) ||
@@ -97,45 +211,68 @@ export class MediaService {
 
     const duration = endSeconds - startSeconds;
 
-    await execFileAsync(
-      'ffmpeg',
-      [
-        '-nostdin',
-        '-y',
-        '-v',
-        'error',
-        '-ss',
-        String(startSeconds),
-        '-i',
-        inputPath,
-        '-t',
-        String(duration),
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a?',
-        '-vf',
-        'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1',
-        '-c:v',
-        'libx264',
-        '-preset',
-        'veryfast',
-        '-crf',
-        '23',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-        '-movflags',
-        '+faststart',
-        outputPath,
-      ],
-      {
-        maxBuffer: 10 * 1024 * 1024,
-      },
-    );
+    const cropCommandsPath = cropTimeline
+      ? join(dirname(outputPath), `${basename(outputPath)}.crop.txt`)
+      : undefined;
+
+    if (cropTimeline && cropCommandsPath) {
+      await writeFile(
+        cropCommandsPath,
+        this.generateCropCommands(cropTimeline, startSeconds, endSeconds),
+        'utf8',
+      );
+    }
+
+    const videoFilter =
+      cropTimeline && cropCommandsPath
+        ? `sendcmd=f=${cropCommandsPath},crop@dyn=${cropTimeline.cropWidth}:${cropTimeline.cropHeight}:0:0,scale=1080:1920,setsar=1`
+        : 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1';
+
+    try {
+      await execFileAsync(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-y',
+          '-v',
+          'error',
+          '-ss',
+          String(startSeconds),
+          '-i',
+          inputPath,
+          '-t',
+          String(duration),
+          '-map',
+          '0:v:0',
+          '-map',
+          '0:a?',
+          '-vf',
+          videoFilter,
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '23',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+          '-movflags',
+          '+faststart',
+          outputPath,
+        ],
+        {
+          maxBuffer: 10 * 1024 * 1024,
+        },
+      );
+    } finally {
+      if (cropCommandsPath) {
+        await unlink(cropCommandsPath).catch(() => {});
+      }
+    }
   }
 
   async extractAudio(inputPath: string, outputPath: string): Promise<void> {

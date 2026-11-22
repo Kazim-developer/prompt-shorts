@@ -24,7 +24,7 @@ export class DeepgramService {
       createReadStream(audioPath),
       {
         model: 'nova-3',
-        language: 'ur',
+        language: 'multi',
         diarize_model: 'latest',
         smart_format: true,
       },

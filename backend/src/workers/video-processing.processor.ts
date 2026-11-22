@@ -244,11 +244,6 @@ export class VideoProcessingProcessor extends WorkerHost {
       const deepgramTranscription =
         await this.deepgram.transcribeAudio(audioPath);
 
-      console.log(
-        'Deepgram response structure:',
-        JSON.stringify(deepgramTranscription, null, 2).slice(0, 10000),
-      );
-
       if (!('results' in deepgramTranscription)) {
         throw new Error('Deepgram did not return transcription results.');
       }
@@ -341,6 +336,13 @@ export class VideoProcessingProcessor extends WorkerHost {
         return;
       }
 
+      const cropTimeline = await this.media.generateCropTimeline(
+        inputPath,
+        workDir,
+      );
+
+      console.log('Dynamic crop timeline generated successfully.');
+
       for (const [index, clip] of selection.clips.entries()) {
         const clipNumber = index + 1;
 
@@ -360,6 +362,7 @@ export class VideoProcessingProcessor extends WorkerHost {
           clipOutputPath,
           clip.start,
           clip.end,
+          cropTimeline,
         );
 
         console.log(`Clip ${clipNumber} extracted successfully.`);

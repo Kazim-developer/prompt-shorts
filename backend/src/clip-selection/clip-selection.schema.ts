@@ -14,3 +14,15 @@ export const ClipSelectionSchema = z.object({
 });
 
 export type ClipSelection = z.infer<typeof ClipSelectionSchema>;
+
+export const ClipRelevanceSchema = z.object({
+  results: z.array(
+    z.object({
+      relevant: z.boolean(),
+      reason: z.string(),
+      evidence: z.string(),
+    }),
+  ),
+});
+
+export type ClipRelevance = z.infer<typeof ClipRelevanceSchema>;
