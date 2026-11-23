@@ -142,15 +142,20 @@ export class MediaService {
       throw new Error('Crop timeline is empty.');
     }
 
+    const HANDOFF_TRANSITION_SECONDS = 0.2;
+    const HANDOFF_JUMP_THRESHOLD = 30;
+    const FRAME_INTERVAL = 1 / 30;
+    const TRANSITION_FRAMES = Math.round(HANDOFF_TRANSITION_SECONDS * 30);
+
     const interpolateX = (timestamp: number): number => {
       if (timestamp <= timeline[0].timestamp) {
         return timeline[0].x;
       }
 
-      const lastPosition = timeline[timeline.length - 1];
+      const last = timeline[timeline.length - 1];
 
-      if (timestamp >= lastPosition.timestamp) {
-        return lastPosition.x;
+      if (timestamp >= last.timestamp) {
+        return last.x;
       }
 
       let low = 0;
@@ -176,19 +181,59 @@ export class MediaService {
     };
 
     const commands = [
-      `0.00 crop@dyn x ${Math.round(interpolateX(startSeconds))}`,
-      ...timeline
-        .filter(
-          (position) =>
-            position.timestamp > startSeconds &&
-            position.timestamp <= endSeconds,
-        )
-        .map((position) => {
-          const relativeTime = position.timestamp - startSeconds;
-
-          return `${relativeTime.toFixed(2)} crop@dyn x ${Math.round(position.x)}`;
-        }),
+      `0.000 crop@dyn x ${Math.round(interpolateX(startSeconds))}`,
     ];
+
+    let i = 1;
+
+    while (i < timeline.length && timeline[i].timestamp <= startSeconds) {
+      i++;
+    }
+
+    while (i < timeline.length) {
+      const previous = timeline[i - 1];
+      const current = timeline[i];
+
+      if (current.timestamp > endSeconds) {
+        break;
+      }
+
+      const jump = Math.abs(current.x - previous.x);
+
+      if (jump > HANDOFF_JUMP_THRESHOLD) {
+        const transitionStart = current.timestamp;
+
+        for (let frame = 1; frame <= TRANSITION_FRAMES; frame++) {
+          const timestamp = transitionStart + frame * FRAME_INTERVAL;
+
+          if (timestamp > endSeconds) {
+            break;
+          }
+
+          const progress = frame / TRANSITION_FRAMES;
+
+          const x = previous.x + (current.x - previous.x) * progress;
+
+          commands.push(
+            `${(timestamp - startSeconds).toFixed(3)} crop@dyn x ${Math.round(x)}`,
+          );
+        }
+
+        const transitionEnd = transitionStart + HANDOFF_TRANSITION_SECONDS;
+
+        while (i < timeline.length && timeline[i].timestamp <= transitionEnd) {
+          i++;
+        }
+
+        continue;
+      }
+
+      commands.push(
+        `${(current.timestamp - startSeconds).toFixed(3)} crop@dyn x ${Math.round(current.x)}`,
+      );
+
+      i++;
+    }
 
     return `${commands.join(';\n')};\n`;
   }
@@ -270,6 +315,11 @@ export class MediaService {
       );
     } finally {
       if (cropCommandsPath) {
+        await writeFile(
+          join(process.cwd(), 'vision', 'debug', basename(cropCommandsPath)),
+          await readFile(cropCommandsPath),
+        );
+
         await unlink(cropCommandsPath).catch(() => {});
       }
     }

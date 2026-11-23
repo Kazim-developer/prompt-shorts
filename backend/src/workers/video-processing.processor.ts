@@ -343,6 +343,16 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       console.log('Dynamic crop timeline generated successfully.');
 
+      await writeFile(
+        join(process.cwd(), 'vision', 'debug', 'crop-timeline.json'),
+        await readFile(join(workDir, 'crop-timeline.json')),
+      );
+
+      await writeFile(
+        join(process.cwd(), 'vision', 'debug', 'mouth-timeline.json'),
+        await readFile(join(workDir, 'mouth-timeline.json')),
+      );
+
       for (const [index, clip] of selection.clips.entries()) {
         const clipNumber = index + 1;
 

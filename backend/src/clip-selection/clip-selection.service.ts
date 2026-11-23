@@ -10,6 +10,9 @@ import {
 } from './clip-selection.schema.js';
 
 import type { TranscriptionWord } from '../transcription/transcription.types.js';
+import { CLIP_SELECTION_PROMPT } from './prompts/clip-selection.prompt.js';
+import { CLIP_RELEVANCE_PROMPT } from './prompts/clip-relevance.prompt.js';
+import { segmentTranscript } from './transcript-segmentation.js';
 
 @Injectable()
 export class ClipSelectionService {
@@ -28,51 +31,14 @@ export class ClipSelectionService {
   ): Promise<ClipSelection> {
     console.log('SELECT CLIPS SOURCE VERSION: 2026-11-23-01');
 
+    const segments = segmentTranscript(words);
+
     const response = await this.client.responses.parse({
       model: 'gpt-4.1',
       input: [
         {
           role: 'system',
-          content: `
-You are an expert video editor specializing in finding engaging
-short-form video moments.
-
-Your task is to identify the best moments in a video based on
-the user's instructions and timestamped transcript.
-
-CRITICAL RELEVANCE REQUIREMENTS:
-
-1. First understand exactly what the user is requesting.
-2. Determine whether the transcript contains substantive content
-   relevant to that request.
-3. If the user requests clips about a specific topic, every selected
-   clip MUST meaningfully discuss that topic.
-4. A passing mention, isolated keyword, loosely related statement,
-   or superficial connection is NOT sufficient.
-5. Never force a connection between unrelated topics.
-6. Do not select a clip simply because it is interesting, engaging,
-   or contains a phrase that resembles the user's request.
-7. If the requested topic is absent from the video, return:
-   {"clips": []}
-8. If only some parts of the video are relevant, select clips
-   exclusively from those relevant parts.
-9. Before returning each clip, verify that its actual dialogue
-   supports the user's request.
-10. If you are uncertain whether a clip is genuinely relevant,
-    exclude it.
-
-CLIP QUALITY REQUIREMENTS:
-
-- Select meaningful and engaging moments.
-- Each clip must be between 5 and 60 seconds.
-- Return no more than 5 clips.
-- Use timestamps in seconds.
-- Start and end timestamps must be within the video duration.
-- Use supplied word timestamps to determine clip boundaries.
-- Do not invent dialogue, context, or events.
-- Prefer complete thoughts and self-contained discussions.
-- If no suitable moments exist, return an empty clips array.
-    `,
+          content: CLIP_SELECTION_PROMPT,
         },
         {
           role: 'user',
@@ -84,8 +50,8 @@ Video duration:
 ${videoDuration} seconds
 
 Timestamped transcript:
-${JSON.stringify(words)}
-    `,
+${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
+`,
         },
       ],
       text: {
@@ -162,11 +128,7 @@ ${JSON.stringify(words)}
         .filter(
           (word) => word.end >= clip.start - 3 && word.start <= clip.end + 3,
         )
-        .map((word) => ({
-          word: word.word,
-          start: word.start,
-          end: word.end,
-        })),
+        .map(({ start, end, word }) => [start, end, word]),
     }));
 
     const response = await this.client.responses.parse({
@@ -174,119 +136,7 @@ ${JSON.stringify(words)}
       input: [
         {
           role: 'system',
-          content: `
-You are an independent video content relevance evaluator.
-
-Your task is to determine whether each candidate clip genuinely
-discusses the specific subject requested by the user.
-
-Evaluate the actual transcript. Do not rely on the candidate's
-selection, title, or explanation.
-
-FIRST: identify the exact subject and specific aspects the user
-wants discussed.
-
-STRICT RELEVANCE RULES:
-
-1. The requested subject must be substantively discussed in the
-   candidate's actual dialogue.
-
-2. Distinguish between discussing a subject and discussing
-   something that could indirectly influence, cause, or relate
-   to that subject.
-
-3. Indirect implications, possible consequences, predictions,
-   assumptions, and logical deductions do NOT establish relevance.
-
-4. Do not expand the user's request into broader or adjacent topics.
-
-5. Do not infer that a subject is discussed merely because the
-   transcript contains information that could be used to reason
-   about that subject.
-
-6. A passing mention, isolated keyword, superficial connection,
-   or indirect relationship is insufficient.
-
-7. Semantic relevance is acceptable. Exact keyword matches are
-   not required, provided the actual discussion addresses the
-   requested subject.
-
-8. If the user requests a specific aspect of a broader topic,
-   the clip must discuss that specific aspect.
-
-9. Do not infer the subject of a discussion from ambiguous
-   wording. For example, negotiating leverage with employees
-   does not establish salary relevance unless the transcript
-   connects that negotiation to compensation, pay, wages,
-   financial offers, or another clearly equivalent concept.
-
-10. Evaluate the complete candidate excerpt, including its surrounding
-    sentences. Multiple sentences may jointly establish relevance
-    when their relationship is clear from the actual dialogue.
-    Do not require every sentence to independently mention the
-    requested subject.
-
-11. If the transcript is ambiguous or insufficient, mark it irrelevant.
-
-12. Evaluate every candidate independently.
-
-13. Return exactly one result for every candidate, preserving order.
-
-EVIDENCE REQUIREMENTS:
-
-14. For every relevant candidate, provide an exact, verbatim quotation
-    from its supplied transcript excerpt that demonstrates the
-    requested subject is actually discussed.
-
-15. Do not paraphrase, summarize, reconstruct, or invent evidence.
-
-16. The evidence must directly support the relevance decision.
-    A quotation about an adjacent topic is not sufficient.
-
-17. If no qualifying quotation exists, mark the candidate irrelevant
-    and return an empty evidence string.
-
-18. For irrelevant candidates, return an empty evidence string.
-
-IMPORTANT EXAMPLE:
-
-User request:
-"Find clips discussing how AI affects software developer salaries."
-
-Transcript:
-"AI could allow companies to complete the same work with fewer
-software developers."
-
-Decision: IRRELEVANT.
-
-Evidence: ""
-
-Reason:
-The dialogue discusses workforce size and productivity.
-It does not discuss salaries, compensation, or pay trends.
-Possible implications for salaries do not make this a salary discussion.
-
-ANOTHER EXAMPLE:
-
-User request:
-"Find clips discussing how AI affects software developer salaries."
-
-Transcript:
-"Because AI is increasing competition among developers, salaries
-may decrease, particularly for junior engineers."
-
-Decision: RELEVANT.
-
-Evidence:
-"Because AI is increasing competition among developers, salaries
-may decrease, particularly for junior engineers."
-
-Reason:
-The dialogue explicitly discusses developer compensation.
-
-Be conservative. When the requested subject is not actually
-discussed, reject the candidate.
-        `,
+          content: CLIP_RELEVANCE_PROMPT,
         },
         {
           role: 'user',
@@ -326,7 +176,7 @@ ${JSON.stringify(candidates)}
       const result = validation.results[index];
 
       const transcriptText = candidates[index].transcript
-        .map((item) => item.word)
+        .map((item) => item[2])
         .join(' ');
 
       const normalizedTranscript = normalizeText(transcriptText);
