@@ -87,7 +87,7 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
 
       const duration = clip.end - clip.start;
 
-      if (duration < 5 || duration > Math.min(60, videoDuration)) {
+      if (duration < 5 || duration > Math.min(120, videoDuration)) {
         console.log(
           `Rejecting clip with invalid duration: ${duration} seconds`,
         );
