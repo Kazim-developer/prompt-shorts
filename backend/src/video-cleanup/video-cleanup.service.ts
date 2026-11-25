@@ -56,7 +56,7 @@ export class VideoCleanupService {
 
     await this.storage.deleteFilesByPrefix(`videos/${videoId}/`);
 
-    await this.prisma.video.deleteMany({
+    const result = await this.prisma.video.deleteMany({
       where: {
         id: videoId,
         deletedAt: {
@@ -64,6 +64,10 @@ export class VideoCleanupService {
         },
       },
     });
+
+    if (result.count === 0) {
+      throw new Error(`Database record was not deleted for video: ${videoId}`);
+    }
   }
 
   private async markVideoForDeletion(videoId: string): Promise<boolean> {

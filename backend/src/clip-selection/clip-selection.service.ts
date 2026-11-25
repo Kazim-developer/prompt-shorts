@@ -6,6 +6,7 @@ import { zodTextFormat } from 'openai/helpers/zod';
 import {
   ClipRelevanceSchema,
   ClipSelectionSchema,
+  QuestionAnswerExtractionSchema,
   type ClipSelection,
 } from './clip-selection.schema.js';
 
@@ -13,6 +14,8 @@ import type { TranscriptionWord } from '../transcription/transcription.types.js'
 import { CLIP_SELECTION_PROMPT } from './prompts/clip-selection.prompt.js';
 import { CLIP_RELEVANCE_PROMPT } from './prompts/clip-relevance.prompt.js';
 import { segmentTranscript } from './transcript-segmentation.js';
+
+import { QUESTION_ANSWER_EXTRACTION_PROMPT } from './prompts/question-answer-extraction.prompt.js';
 
 @Injectable()
 export class ClipSelectionService {
@@ -24,14 +27,170 @@ export class ClipSelectionService {
     });
   }
 
+  async extractQuestionAnswerExchanges(
+    prompt: string,
+    segments: ReturnType<typeof segmentTranscript>,
+  ) {
+    const indexedSegments = segments.map((segment, index) => ({
+      index,
+      start: segment.start,
+      end: segment.end,
+      text: segment.text,
+      ...(segment.speaker !== undefined ? { speaker: segment.speaker } : {}),
+    }));
+
+    const response = await this.client.responses.parse({
+      model: 'gpt-4.1',
+      input: [
+        {
+          role: 'system',
+          content: QUESTION_ANSWER_EXTRACTION_PROMPT,
+        },
+        {
+          role: 'user',
+          content: `
+User's request:
+${prompt}
+
+Indexed timestamped transcript:
+${JSON.stringify(indexedSegments)}
+`,
+        },
+      ],
+      text: {
+        format: zodTextFormat(
+          QuestionAnswerExtractionSchema,
+          'question_answer_extraction',
+        ),
+      },
+    });
+
+    if (!response.output_parsed) {
+      throw new Error('AI failed to extract question-and-answer exchanges.');
+    }
+
+    return response.output_parsed;
+  }
+
+  buildQuestionAnswerClips(
+    exchanges: Awaited<
+      ReturnType<typeof this.extractQuestionAnswerExchanges>
+    >['exchanges'],
+    segments: ReturnType<typeof segmentTranscript>,
+    videoDuration: number,
+  ): ClipSelection['clips'] {
+    const clips: ClipSelection['clips'] = [];
+
+    let previousEnd = -1;
+
+    for (const exchange of exchanges) {
+      const { startSegmentIndex, endSegmentIndex } = exchange;
+
+      if (
+        startSegmentIndex < 0 ||
+        endSegmentIndex < startSegmentIndex ||
+        endSegmentIndex >= segments.length
+      ) {
+        console.log(
+          'Rejecting Q&A exchange with invalid segment indexes:',
+          exchange,
+        );
+        continue;
+      }
+
+      const start = segments[startSegmentIndex].start;
+      const end = segments[endSegmentIndex].end;
+      const duration = end - start;
+
+      if (
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start < 0 ||
+        end <= start ||
+        end > videoDuration
+      ) {
+        console.log(
+          'Rejecting Q&A exchange with invalid timestamps:',
+          exchange,
+        );
+        continue;
+      }
+
+      if (duration < 5 || duration > 120) {
+        console.log(
+          `Rejecting Q&A exchange with invalid duration: ${duration} seconds`,
+        );
+        continue;
+      }
+
+      if (start < previousEnd) {
+        console.log(
+          'Rejecting overlapping or out-of-order Q&A exchange:',
+          exchange,
+        );
+        continue;
+      }
+
+      clips.push({
+        start,
+        end,
+        title: exchange.title,
+        reason: exchange.reason,
+      });
+
+      previousEnd = end;
+    }
+
+    return clips;
+  }
+
   async selectClips(
     prompt: string,
     words: TranscriptionWord[],
     videoDuration: number,
   ): Promise<ClipSelection> {
-    console.log('SELECT CLIPS SOURCE VERSION: 2026-11-23-01');
+    console.log('SELECT CLIPS SOURCE VERSION: 2026-11-25-01');
 
     const segments = segmentTranscript(words);
+
+    // First, determine the extraction mode and identify requested Q&A exchanges.
+    const extraction = await this.extractQuestionAnswerExchanges(
+      prompt,
+      segments,
+    );
+
+    console.log(
+      'Question-answer extraction results:',
+      JSON.stringify(extraction, null, 2),
+    );
+
+    const questionAnswerClips = this.buildQuestionAnswerClips(
+      extraction.exchanges,
+      segments,
+      videoDuration,
+    );
+
+    // Q&A-only requests do not need the general-purpose selector.
+    if (extraction.mode === 'question_answer') {
+      return {
+        clips: questionAnswerClips,
+      };
+    }
+
+    // For mixed requests, prevent the general selector from duplicating
+    // the Q&A exchanges already extracted.
+    const exclusionInstruction =
+      extraction.mode === 'both' && questionAnswerClips.length > 0
+        ? `
+The following time ranges have already been extracted as complete
+question-and-answer exchanges:
+
+${JSON.stringify(questionAnswerClips.map(({ start, end }) => ({ start, end })))}
+
+Do NOT return clips that overlap any of these time ranges.
+Focus exclusively on the other content categories requested by the user.
+`
+        : '';
 
     const response = await this.client.responses.parse({
       model: 'gpt-4.1',
@@ -48,6 +207,8 @@ ${prompt}
 
 Video duration:
 ${videoDuration} seconds
+
+${exclusionInstruction}
 
 Timestamped transcript:
 ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
@@ -95,6 +256,19 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
         return false;
       }
 
+      if (
+        extraction.mode === 'both' &&
+        questionAnswerClips.some(
+          (qaClip) => clip.start < qaClip.end && clip.end > qaClip.start,
+        )
+      ) {
+        console.log(
+          `Rejecting general clip because it overlaps an extracted Q&A exchange: ${clip.start} - ${clip.end}`,
+        );
+
+        return false;
+      }
+
       return true;
     });
 
@@ -104,8 +278,12 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
       words,
     );
 
+    const combinedClips = [...questionAnswerClips, ...relevantClips].sort(
+      (a, b) => a.start - b.start,
+    );
+
     return {
-      clips: relevantClips,
+      clips: combinedClips,
     };
   }
 

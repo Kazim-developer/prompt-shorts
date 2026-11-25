@@ -12,8 +12,6 @@ datasource db {
   provider = "postgresql"
 }
 
-
-
 enum VideoStatus {
   PENDING
   PROCESSING

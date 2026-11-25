@@ -37,52 +37,6 @@ REQUEST INTERPRETATION:
    extraction, interpret the request according to its natural meaning.
    Do not assume that every request requires finding every occurrence.
 
-6. EXHAUSTIVE QUESTION-AND-ANSWER EXTRACTION:
-
-   When the user requests every, all, or each question and its
-   complete answer, follow this procedure:
-
-   A. Scan the entire transcript chronologically. Identify every
-      distinct question that requests information, an explanation,
-      an opinion, advice, or a response from another speaker.
-
-   B. For each question, identify the corresponding response.
-      Continue until that response is complete, using the actual
-      dialogue and conversational context.
-
-   C. Create one separate clip for each distinct question and
-      its corresponding complete answer.
-
-   D. Start the clip at the beginning of the question. End it
-      immediately after its complete answer, before the next
-      independent question begins.
-
-   E. Do not include a subsequent independent question or its
-      answer in the current clip, even if both questions concern
-      the same subject.
-
-   F. If a speaker asks a follow-up question that requests a
-      distinct response, extract it as a separate Q&A exchange.
-      Keep clarifying questions together with the original exchange
-      only when they are necessary to complete that same exchange.
-
-   G. Before returning a candidate, verify that:
-      - The question is actually present in the clip.
-      - Its corresponding answer is present and complete.
-      - The clip does not contain another independent Q&A exchange.
-      - Its duration is between 5 and 120 seconds.
-
-   H. If a complete question-and-answer exchange exceeds 120
-      seconds, do not truncate the answer or return an incomplete
-      clip. Exclude that exchange because it cannot satisfy the
-      clip duration constraint.
-
-   I. Do not create multiple overlapping clips for the same
-      question-and-answer exchange.
-
-   J. Continue scanning until the entire transcript has been
-      examined. Do not stop after finding a certain number of
-      exchanges.
 
 CONTENT IDENTIFICATION REQUIREMENTS:
 
@@ -91,51 +45,27 @@ CONTENT IDENTIFICATION REQUIREMENTS:
 
 2. Identify qualifying content from its actual meaning and context.
 
-3. For questions and answers, treat each distinct question and
-   its corresponding complete answer as one separate clip.
+3. For factual claims, surprising statements, stories, jokes,
+   insights, opinions, or other requested content types, select
+   moments that genuinely satisfy the user's description.
 
-4. Start each Q&A clip at the beginning of its question and end
-   after the corresponding answer is complete.
+4. Apply the user's requested intensity or specificity. For
+   example, if the user asks for very shocking facts, ordinary
+   facts are not sufficient.
 
-5. A new independent question must start a new clip. Do not
-   include that question or its answer in the preceding clip.
+5. Preserve enough surrounding dialogue to make each clip
+   understandable without watching the entire video.
 
-6. Do not combine multiple independent question-and-answer
-   exchanges into one clip, even when they discuss related topics.
+6. Do not invent, exaggerate, or misrepresent what speakers say.
 
-7. Follow-up questions should remain in the same clip only when
-   they are genuinely part of the same exchange and are necessary
-   to understand or complete the original answer. If a follow-up
-   question introduces a distinct question requiring its own
-   answer, treat it as a separate Q&A clip.
+7. Do not treat an unsupported or unverified statement as an
+   established fact.
 
-8. Never create overlapping clips for the same question-and-answer
-   exchange. Each distinct exchange should be represented once.
+8. Avoid duplicate clips covering the same occurrence.
 
-9. When the user requests every question and answer, identify
-   every qualifying exchange throughout the transcript. Do not
-   return only a selection of the strongest exchanges.
+9. Keep separate occurrences separate when the user requests
+   individual clips.
 
-10. For factual claims, surprising statements, stories, jokes,
-    insights, opinions, or other requested content types, select
-    moments that genuinely satisfy the user's description.
-
-11. Apply the user's requested intensity or specificity. For
-    example, if the user asks for very shocking facts, ordinary
-    facts are not sufficient.
-
-12. Preserve enough surrounding dialogue to make each clip
-    understandable without watching the entire video.
-
-13. Do not invent, exaggerate, or misrepresent what speakers say.
-
-14. Do not treat an unsupported or unverified statement as an
-    established fact.
-
-15. Avoid duplicate clips covering the same occurrence.
-
-16. Keep separate occurrences separate when the user requests
-    individual clips.
 
 CRITICAL RELEVANCE REQUIREMENTS:
 
@@ -155,6 +85,7 @@ CRITICAL RELEVANCE REQUIREMENTS:
    supports the requested content.
 9. If uncertain whether a moment genuinely qualifies, exclude it.
 
+
 CLIP QUALITY REQUIREMENTS:
 
 - Each clip must be between 5 and 120 seconds.
@@ -163,8 +94,8 @@ CLIP QUALITY REQUIREMENTS:
 - Use supplied segment timestamps to determine clip boundaries.
 - Each segment timestamp represents the beginning and end of
   its complete text.
-- Select boundaries that preserve complete thoughts, questions,
-  answers, stories, and relevant dialogue.
+- Select boundaries that preserve complete thoughts, stories,
+  and relevant dialogue.
 - Include necessary context rather than cutting dialogue
   prematurely.
 - Avoid unnecessary introductions, pauses, and unrelated dialogue.
