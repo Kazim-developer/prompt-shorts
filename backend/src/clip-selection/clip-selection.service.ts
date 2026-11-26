@@ -81,7 +81,7 @@ ${JSON.stringify(indexedSegments)}
   ): ClipSelection['clips'] {
     const clips: ClipSelection['clips'] = [];
 
-    let previousEnd = -1;
+    let previousEndSegmentIndex = -1;
 
     for (const exchange of exchanges) {
       const { startSegmentIndex, endSegmentIndex } = exchange;
@@ -98,9 +98,8 @@ ${JSON.stringify(indexedSegments)}
         continue;
       }
 
-      const start = segments[startSegmentIndex].start;
-      const end = segments[endSegmentIndex].end;
-      const duration = end - start;
+      let start = segments[startSegmentIndex].start;
+      let end = segments[endSegmentIndex].end;
 
       if (
         !Number.isFinite(start) ||
@@ -116,14 +115,78 @@ ${JSON.stringify(indexedSegments)}
         continue;
       }
 
-      if (duration < 5 || duration > 120) {
+      const originalDuration = end - start;
+
+      if (originalDuration > 120) {
         console.log(
-          `Rejecting Q&A exchange with invalid duration: ${duration} seconds`,
+          `Rejecting Q&A exchange with invalid duration: ${originalDuration} seconds`,
+          exchange,
         );
         continue;
       }
 
-      if (start < previousEnd) {
+      if (originalDuration < 5) {
+        const requiredPadding = 5 - originalDuration;
+
+        const previousSegment =
+          startSegmentIndex > 0 ? segments[startSegmentIndex - 1] : undefined;
+
+        const nextSegment =
+          endSegmentIndex + 1 < segments.length
+            ? segments[endSegmentIndex + 1]
+            : undefined;
+
+        const availableBefore = previousSegment
+          ? Math.max(0, start - previousSegment.end)
+          : start;
+
+        const availableAfter = nextSegment
+          ? Math.max(0, nextSegment.start - end)
+          : videoDuration - end;
+
+        if (availableBefore + availableAfter < requiredPadding) {
+          console.log(
+            `Rejecting short Q&A exchange: insufficient transcript-free padding. Duration: ${originalDuration} seconds`,
+            exchange,
+          );
+          continue;
+        }
+
+        let paddingBefore = Math.min(availableBefore, requiredPadding / 2);
+
+        let paddingAfter = Math.min(
+          availableAfter,
+          requiredPadding - paddingBefore,
+        );
+
+        const remainingPadding = requiredPadding - paddingBefore - paddingAfter;
+
+        const additionalBefore = Math.min(
+          availableBefore - paddingBefore,
+          remainingPadding,
+        );
+
+        paddingBefore += additionalBefore;
+
+        const additionalAfter = Math.min(
+          availableAfter - paddingAfter,
+          remainingPadding - additionalBefore,
+        );
+
+        paddingAfter += additionalAfter;
+
+        start -= paddingBefore;
+        end += paddingAfter;
+
+        console.log('Extended short Q&A exchange:', {
+          originalDuration,
+          paddingBefore,
+          paddingAfter,
+          finalDuration: end - start,
+        });
+      }
+
+      if (startSegmentIndex <= previousEndSegmentIndex) {
         console.log(
           'Rejecting overlapping or out-of-order Q&A exchange:',
           exchange,
@@ -138,7 +201,7 @@ ${JSON.stringify(indexedSegments)}
         reason: exchange.reason,
       });
 
-      previousEnd = end;
+      previousEndSegmentIndex = endSegmentIndex;
     }
 
     return clips;
@@ -162,6 +225,22 @@ ${JSON.stringify(indexedSegments)}
     console.log(
       'Question-answer extraction results:',
       JSON.stringify(extraction, null, 2),
+    );
+
+    console.log(
+      'Q&A DEBUG SEGMENTS:',
+      JSON.stringify(
+        segments
+          .map((segment, index) => ({
+            index,
+            start: segment.start,
+            end: segment.end,
+            text: segment.text,
+          }))
+          .slice(100, 120),
+        null,
+        2,
+      ),
     );
 
     const questionAnswerClips = this.buildQuestionAnswerClips(

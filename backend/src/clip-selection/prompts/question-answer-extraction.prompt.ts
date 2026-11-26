@@ -68,41 +68,62 @@ ANSWER COMPLETENESS:
    the questioner's subsequent reactions, commentary, acknowledgments,
    or unrelated remarks. End the exchange at the last segment
    containing the respondent's answer.
-7. If the questioner asks another question after the answer,
-   treat it as the beginning of a separate exchange.
+7. If the questioner asks another question after an answer,
+   determine whether it continues the same conversational
+   interaction or introduces an independent subject. Do not
+   automatically treat every subsequent question as a separate
+   exchange.
 
 SEPARATE EXCHANGES:
 
-1. Each independent question requiring its own response must be
-   represented as a separate exchange.
-2. Never combine independent questions into one exchange merely
-   because they concern the same topic.
-3. A follow-up question that asks for clarification, explanation,
-   evidence, details, or further information about the immediately
-   preceding answer or statement must remain part of the same exchange.
+1. Each genuinely independent conversational interaction must be represented as a separate exchange.
 
-4. Include the original statement or claim that prompted a follow-up
-   question, even when that statement is not phrased as a question.
-   The clip should preserve enough preceding context to make the
-   follow-up questions and answers understandable.
+2. Never combine independent questions into one exchange merely because they concern the same general topic.
 
-5. Only treat a question as a separate exchange when it introduces
-   a genuinely independent subject or request, rather than exploring
-   or expanding upon the preceding answer or statement.
-6. When the respondent finishes answering a question and the
-   questioner then asks a new question, the previous exchange
-   must end before the new question begins. Never include the
-   new question or its answer in the previous exchange.
+3. A follow-up question must remain part of the same exchange when it investigates, clarifies, challenges, verifies, expands upon, or seeks evidence for the original question, answer, statement, claim, or proposal.
 
-7. A respondent's answer must not absorb subsequent independent
-   questions merely because the respondent continues speaking
-   about a related topic.
+4. Include the original statement, claim, or context that prompted a follow-up question, even when it was not phrased as a question. Preserve enough context for the entire exchange to be understandable on its own.
 
-8. When a question is followed by a complete answer and another
-   question appears afterward, identify and return both exchanges
-   separately, even when their topics are closely related.
-9. Do not create overlapping exchanges.
-10. Do not return the same exchange more than once.
+5. A conversation may contain several consecutive questions, answers, clarifications, evidence requests, practical follow-ups, and recommendations that collectively form ONE continuous interaction. Do not split these into separate exchanges simply because a new question is asked or a different speaker responds.
+
+6. When a discussion progressively investigates one underlying
+   question, claim, or concern, treat all directly related
+   questions and responses as ONE continuous exchange, even
+   when several distinct questions are asked along the way.
+
+   For example, if a participant questions a product claim,
+   and the conversation develops through legal risks, how
+   the claim is supported, whether testing has been conducted,
+   and what testing or evidence is needed, include the entire
+   sequence in one exchange.
+
+   Do not split such a discussion into separate exchanges
+   simply because one follow-up question can also be understood
+   as a standalone question.
+
+7. Continue including related follow-up questions and their corresponding responses until the original discussion has been sufficiently addressed or the conversation clearly moves to a genuinely independent subject.
+
+8. Do not end an exchange merely because the original question
+   has received an initial response. If the conversation continues
+   with related questions, evidence requests, clarifications,
+   answers, or recommendations, extend the exchange through the
+   final related response or recommendation.
+
+9. When a follow-up question is asked by another participant
+   during the same discussion, include it and its corresponding
+   response in the existing exchange if it directly develops
+   the original topic.
+
+10. Do not create a new exchange for a question that investigates
+    a specific aspect of an issue already being discussed.
+
+11. Start a separate exchange only when a new question introduces an independent subject, request, or conversational interaction that does not materially depend on the preceding exchange.
+
+12. A change of speaker, a new question, a brief interruption, or a change in wording does not by itself establish that a new exchange has begun.
+
+13. Do not create overlapping exchanges.
+
+14. Do not return the same exchange more than once.
 
 COMPLETE CONVERSATIONAL INTERACTIONS:
 
