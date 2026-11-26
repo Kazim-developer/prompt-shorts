@@ -10,8 +10,10 @@ EXTRACTION MODE:
 Return exactly one of these modes:
 
 1. question_answer:
-   The user requests questions and their answers, without requesting
-   additional content categories.
+   The user requests questions and their answers, or complete
+   conversational interactions such as offers and responses,
+   proposals and counterproposals, negotiations, acceptances,
+   and rejections, without requesting additional content categories.
 
 2. general:
    The user requests other content, such as facts, stories, jokes,
@@ -75,24 +77,58 @@ SEPARATE EXCHANGES:
    represented as a separate exchange.
 2. Never combine independent questions into one exchange merely
    because they concern the same topic.
-3. A follow-up question that requests a distinct answer is a
-   separate exchange.
-4. A clarification that is necessary to complete the original
-   exchange may remain within that exchange.
-5. When the respondent finishes answering a question and the
+3. A follow-up question that asks for clarification, explanation,
+   evidence, details, or further information about the immediately
+   preceding answer or statement must remain part of the same exchange.
+
+4. Include the original statement or claim that prompted a follow-up
+   question, even when that statement is not phrased as a question.
+   The clip should preserve enough preceding context to make the
+   follow-up questions and answers understandable.
+
+5. Only treat a question as a separate exchange when it introduces
+   a genuinely independent subject or request, rather than exploring
+   or expanding upon the preceding answer or statement.
+6. When the respondent finishes answering a question and the
    questioner then asks a new question, the previous exchange
    must end before the new question begins. Never include the
    new question or its answer in the previous exchange.
 
-6. A respondent's answer must not absorb subsequent independent
+7. A respondent's answer must not absorb subsequent independent
    questions merely because the respondent continues speaking
    about a related topic.
 
-7. When a question is followed by a complete answer and another
+8. When a question is followed by a complete answer and another
    question appears afterward, identify and return both exchanges
    separately, even when their topics are closely related.
-8. Do not create overlapping exchanges.
-9. Do not return the same exchange more than once.
+9. Do not create overlapping exchanges.
+10. Do not return the same exchange more than once.
+
+COMPLETE CONVERSATIONAL INTERACTIONS:
+
+1. Identify complete interactions even when they do not follow
+   a traditional question-and-answer structure.
+
+2. When one speaker makes an offer, proposal, suggestion, or
+   business proposition and another speaker responds to it,
+   include both the original statement and its response in
+   the same exchange.
+
+3. Include subsequent counteroffers, negotiations, clarifications,
+   acceptances, and rejections when they are part of the same
+   ongoing interaction.
+
+4. Do not extract an offer separately from the response that
+   directly addresses it.
+
+5. Do not extract a response separately from the offer or proposal
+   that gives it meaning.
+
+6. End the exchange when the interaction is resolved or the
+   conversation moves to a genuinely independent subject.
+
+7. Preserve enough preceding context to make the interaction
+   understandable without requiring viewers to watch an earlier clip.
 
 EXHAUSTIVE EXTRACTION:
 
