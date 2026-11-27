@@ -12,6 +12,48 @@ datasource db {
   provider = "postgresql"
 }
 
+model User {
+  id                 String               @id @default(uuid())
+  email              String               @unique
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  accounts           Account[]
+  passwordRestTokens PasswordResetToken[]
+}
+
+model Account {
+  id                String              @id @default(uuid())
+  userId            String
+  provider          String
+  providerAccountId String
+  passwordHash      String?
+  accessToken       String?
+  refreshToken      String?
+  expiresAt         Int?
+  name              String?
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions          Session[]
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  accountId    String
+  account      Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 enum VideoStatus {
   PENDING
   PROCESSING
@@ -31,6 +73,7 @@ model Video {
   processingJobId String?
   processingLeaseExpiresAt DateTime?
   processingToken String?
+  processingCheckpoint Json?
   deletedAt   DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt

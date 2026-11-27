@@ -116,6 +116,36 @@ export class R2StorageService {
     } while (continuationToken);
   }
 
+  async listFilesByPrefix(
+    prefix: string,
+  ): Promise<{ key: string; lastModified: Date | undefined }[]> {
+    const files: { key: string; lastModified: Date | undefined }[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const response = await this.s3Client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucketName,
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+
+      for (const object of response.Contents ?? []) {
+        if (object.Key) {
+          files.push({
+            key: object.Key,
+            lastModified: object.LastModified,
+          });
+        }
+      }
+
+      continuationToken = response.NextContinuationToken;
+    } while (continuationToken);
+
+    return files;
+  }
+
   async createPresignedDownloadUrl(key: string): Promise<string> {
     const command = new GetObjectCommand({
       Bucket: this.bucketName,

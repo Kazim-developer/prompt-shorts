@@ -125,4 +125,69 @@ export class VideoCleanupService {
       }
     }
   }
+
+  async cleanupOrphanedClipObjects(): Promise<void> {
+    const videos = await this.prisma.video.findMany({
+      where: {
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        processingToken: true,
+      },
+    });
+
+    const clips = await this.prisma.clip.findMany({
+      select: {
+        videoId: true,
+        storageKey: true,
+      },
+    });
+
+    const referencedKeys = new Set(clips.map((clip) => clip.storageKey));
+
+    // Give uploads and database writes time to finish.
+    const cutoff = Date.now() - 60 * 60 * 1000;
+
+    let deletedCount = 0;
+
+    for (const video of videos) {
+      try {
+        const prefix = `videos/${video.id}/`;
+
+        const activeAttemptPrefix = video.processingToken
+          ? `${prefix}attempts/${video.processingToken}/`
+          : null;
+
+        const files = await this.storage.listFilesByPrefix(prefix);
+
+        for (const file of files) {
+          // Never delete objects referenced by the database.
+          if (referencedKeys.has(file.key)) {
+            continue;
+          }
+
+          // Never delete objects belonging to the current attempt.
+          if (activeAttemptPrefix && file.key.startsWith(activeAttemptPrefix)) {
+            continue;
+          }
+
+          // Ignore recently uploaded objects.
+          if (!file.lastModified || file.lastModified.getTime() > cutoff) {
+            continue;
+          }
+
+          await this.storage.deleteFile(file.key);
+
+          deletedCount++;
+
+          console.log(`Deleted orphaned R2 object: ${file.key}`);
+        }
+      } catch (error) {
+        console.error(`Orphan cleanup failed for video ${video.id}:`, error);
+      }
+    }
+
+    console.log(`Orphan cleanup completed. Deleted ${deletedCount} objects.`);
+  }
 }

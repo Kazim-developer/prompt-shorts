@@ -65,6 +65,8 @@ ${JSON.stringify(indexedSegments)}
       },
     });
 
+    console.log('Q&A extraction token usage:', response.usage);
+
     if (!response.output_parsed) {
       throw new Error('AI failed to extract question-and-answer exchanges.');
     }
@@ -299,6 +301,8 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
       },
     });
 
+    console.log('General clip selection token usage:', response.usage);
+
     if (!response.output_parsed) {
       throw new Error('AI failed to return a valid clip selection.');
     }
@@ -388,30 +392,64 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
         .map(({ start, end, word }) => [start, end, word]),
     }));
 
-    const response = await this.client.responses.parse({
-      model: 'gpt-4.1-mini',
-      input: [
-        {
-          role: 'system',
-          content: CLIP_RELEVANCE_PROMPT,
-        },
-        {
-          role: 'user',
-          content: `
+    const makeRelevanceRequest = async (retry = false) => {
+      return this.client.responses.parse({
+        model: 'gpt-4.1-mini',
+        input: [
+          {
+            role: 'system',
+            content: CLIP_RELEVANCE_PROMPT,
+          },
+          {
+            role: 'user',
+            content: `
 User's request:
 ${prompt}
 
 Candidate clips and their timestamped transcript excerpts:
 ${JSON.stringify(candidates)}
-        `,
-        },
-      ],
-      text: {
-        format: zodTextFormat(ClipRelevanceSchema, 'clip_relevance'),
-      },
-    });
 
-    const validation = response.output_parsed;
+${
+  retry
+    ? `
+IMPORTANT: Your previous response was incomplete.
+
+There are exactly ${clips.length} candidate clips.
+Return exactly ${clips.length} results, one for each candidate,
+preserving their original order.
+
+Do not omit any candidate, even if it is irrelevant.
+`
+    : ''
+}
+          `,
+          },
+        ],
+        text: {
+          format: zodTextFormat(ClipRelevanceSchema, 'clip_relevance'),
+        },
+      });
+    };
+
+    let response = await makeRelevanceRequest();
+
+    console.log('Clip relevance token usage:', response.usage);
+
+    let validation = response.output_parsed;
+
+    if (!validation || validation.results.length !== clips.length) {
+      console.warn(
+        `Relevance checker returned ${
+          validation?.results.length ?? 0
+        } results for ${clips.length} candidates. Retrying once.`,
+      );
+
+      response = await makeRelevanceRequest(true);
+
+      console.log('Clip relevance retry token usage:', response.usage);
+
+      validation = response.output_parsed;
+    }
 
     console.log(
       'Independent relevance checker results:',
@@ -428,6 +466,11 @@ ${JSON.stringify(candidates)}
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
+
+    console.log(
+      'RELEVANCE CANDIDATE TRANSCRIPTS:',
+      JSON.stringify(candidates, null, 2),
+    );
 
     return clips.filter((_, index) => {
       const result = validation.results[index];

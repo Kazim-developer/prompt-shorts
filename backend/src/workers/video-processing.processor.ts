@@ -19,6 +19,22 @@ import { setInterval, clearInterval } from 'node:timers';
 
 import { randomUUID } from 'node:crypto';
 
+type VideoProcessingCheckpoint = {
+  transcription?: {
+    words: TranscriptionWord[];
+    sourceDuration: number;
+  };
+  clipSelection?: {
+    clips: {
+      start: number;
+      end: number;
+      title: string;
+      reason: string;
+    }[];
+  };
+  cropTimeline?: Awaited<ReturnType<MediaService['generateCropTimeline']>>;
+};
+
 @Processor('video-processing', {
   concurrency: 2,
 })
@@ -49,6 +65,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     console.log('Maximum attempts:', job.opts.attempts);
 
     const processingToken = randomUUID();
+    let checkpoint: VideoProcessingCheckpoint = {};
 
     const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
 
@@ -84,6 +101,17 @@ export class VideoProcessingProcessor extends WorkerHost {
         console.log(`Video already completed. Skipping: ${video.id}`);
         return;
       }
+
+      if (
+        video.processingCheckpoint &&
+        typeof video.processingCheckpoint === 'object' &&
+        !Array.isArray(video.processingCheckpoint)
+      ) {
+        checkpoint =
+          video.processingCheckpoint as unknown as VideoProcessingCheckpoint;
+      }
+
+      console.log('Existing processing checkpoint:', Object.keys(checkpoint));
 
       const now = new Date();
 
@@ -238,64 +266,148 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       console.log('Source video metadata:', sourceMetadata);
 
-      await this.media.extractAudio(inputPath, audioPath);
-      console.log('Audio extracted successfully.');
+      let words: TranscriptionWord[];
 
-      const deepgramTranscription =
-        await this.deepgram.transcribeAudio(audioPath);
+      if (checkpoint.transcription) {
+        console.log('Restoring transcription from database checkpoint.');
 
-      if (!('results' in deepgramTranscription)) {
-        throw new Error('Deepgram did not return transcription results.');
-      }
+        words = checkpoint.transcription.words;
 
-      const channel = deepgramTranscription.results.channels?.[0];
-      const alternative = channel?.alternatives?.[0];
-      const deepgramWords = alternative?.words;
-
-      if (!deepgramWords) {
-        throw new Error(
-          'Deepgram did not return any word-level transcription.',
+        console.log(`Restored ${words.length} transcription words.`);
+      } else {
+        console.log(
+          'No transcription checkpoint found. Starting transcription.',
         );
-      }
 
-      const words: TranscriptionWord[] = deepgramWords.map((word) => {
-        if (word.start === undefined || word.end === undefined) {
-          throw new Error('Deepgram returned a word without timestamps.');
+        await this.media.extractAudio(inputPath, audioPath);
+        console.log('Audio extracted successfully.');
+
+        const deepgramTranscription =
+          await this.deepgram.transcribeAudio(audioPath);
+
+        if (!('results' in deepgramTranscription)) {
+          throw new Error('Deepgram did not return transcription results.');
         }
 
-        if (word.word === undefined) {
-          throw new Error('Deepgram returned a word without text.');
+        const channel = deepgramTranscription.results.channels?.[0];
+        const alternative = channel?.alternatives?.[0];
+        const deepgramWords = alternative?.words;
+
+        if (!deepgramWords) {
+          throw new Error(
+            'Deepgram did not return any word-level transcription.',
+          );
         }
 
-        let text = word.word;
-
-        if ('punctuated_word' in word) {
-          const punctuatedWord = word.punctuated_word;
-
-          if (typeof punctuatedWord === 'string') {
-            text = punctuatedWord;
+        words = deepgramWords.map((word) => {
+          if (word.start === undefined || word.end === undefined) {
+            throw new Error('Deepgram returned a word without timestamps.');
           }
+
+          if (word.word === undefined) {
+            throw new Error('Deepgram returned a word without text.');
+          }
+
+          let text = word.word;
+
+          if ('punctuated_word' in word) {
+            const punctuatedWord = word.punctuated_word;
+
+            if (typeof punctuatedWord === 'string') {
+              text = punctuatedWord;
+            }
+          }
+
+          return {
+            word: text,
+            start: word.start,
+            end: word.end,
+            speaker: word.speaker,
+            speakerConfidence: word.speaker_confidence,
+          };
+        });
+
+        checkpoint.transcription = {
+          words,
+          sourceDuration: sourceMetadata.durationSeconds,
+        };
+
+        const savedCheckpoint = await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            processingLeaseExpiresAt: {
+              gt: new Date(),
+            },
+            deletedAt: null,
+          },
+          data: {
+            processingCheckpoint: JSON.parse(JSON.stringify(checkpoint)),
+          },
+        });
+
+        if (savedCheckpoint.count === 0) {
+          throw new Error(
+            `Could not save transcription checkpoint because processing ownership was lost: ${job.data.videoId}`,
+          );
         }
 
-        return {
-          word: text,
-          start: word.start,
-          end: word.end,
-          speaker: word.speaker,
-          speakerConfidence: word.speaker_confidence,
-        };
-      });
+        console.log('Transcription checkpoint saved successfully.');
+      }
 
       await writeFile(
         join(process.cwd(), 'vision/output/transcription.json'),
         JSON.stringify(words, null, 2),
       );
 
-      const selection = await this.clipSelection.selectClips(
-        job.data.prompt,
-        words,
-        sourceMetadata.durationSeconds,
-      );
+      let selection;
+
+      if (checkpoint.clipSelection) {
+        console.log('Restoring clip selection from database checkpoint.');
+
+        selection = checkpoint.clipSelection;
+
+        console.log(`Restored ${selection.clips.length} selected clips.`);
+      } else {
+        console.log(
+          'No clip selection checkpoint found. Starting AI selection.',
+        );
+
+        selection = await this.clipSelection.selectClips(
+          job.data.prompt,
+          words,
+          checkpoint.transcription?.sourceDuration ??
+            sourceMetadata.durationSeconds,
+        );
+
+        checkpoint.clipSelection = selection;
+
+        const savedCheckpoint = await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            processingLeaseExpiresAt: {
+              gt: new Date(),
+            },
+            deletedAt: null,
+          },
+          data: {
+            processingCheckpoint: JSON.parse(JSON.stringify(checkpoint)),
+          },
+        });
+
+        if (savedCheckpoint.count === 0) {
+          throw new Error(
+            `Could not save clip selection checkpoint because processing ownership was lost: ${job.data.videoId}`,
+          );
+        }
+
+        console.log('Clip selection checkpoint saved successfully.');
+      }
 
       console.log('AI clip selection completed.');
       console.log('Selected clips:', selection.clips);
@@ -336,25 +448,94 @@ export class VideoProcessingProcessor extends WorkerHost {
         return;
       }
 
-      const cropTimeline = await this.media.generateCropTimeline(
-        inputPath,
-        workDir,
-      );
+      let cropTimeline: Awaited<
+        ReturnType<MediaService['generateCropTimeline']>
+      >;
 
-      console.log('Dynamic crop timeline generated successfully.');
+      if (checkpoint.cropTimeline) {
+        console.log('Restoring crop timeline from database checkpoint.');
 
-      await writeFile(
-        join(process.cwd(), 'vision', 'debug', 'crop-timeline.json'),
-        await readFile(join(workDir, 'crop-timeline.json')),
-      );
+        cropTimeline = checkpoint.cropTimeline;
+      } else {
+        console.log(
+          'No crop timeline checkpoint found. Generating crop timeline.',
+        );
 
-      await writeFile(
-        join(process.cwd(), 'vision', 'debug', 'mouth-timeline.json'),
-        await readFile(join(workDir, 'mouth-timeline.json')),
-      );
+        cropTimeline = await this.media.generateCropTimeline(
+          inputPath,
+          workDir,
+        );
+
+        checkpoint.cropTimeline = cropTimeline;
+
+        const savedCheckpoint = await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: String(job.id),
+            processingToken,
+            processingLeaseExpiresAt: {
+              gt: new Date(),
+            },
+            deletedAt: null,
+          },
+          data: {
+            processingCheckpoint: JSON.parse(JSON.stringify(checkpoint)),
+          },
+        });
+
+        if (savedCheckpoint.count === 0) {
+          throw new Error(
+            `Could not save crop timeline checkpoint because processing ownership was lost: ${job.data.videoId}`,
+          );
+        }
+
+        console.log('Crop timeline checkpoint saved successfully.');
+      }
+
+      console.log('Dynamic crop timeline ready.');
+
+      const existingClips = await this.prisma.clip.findMany({
+        where: {
+          videoId: job.data.videoId,
+        },
+        select: {
+          clipIndex: true,
+          title: true,
+          reason: true,
+          startTime: true,
+          endTime: true,
+          storageKey: true,
+        },
+      });
 
       for (const [index, clip] of selection.clips.entries()) {
         const clipNumber = index + 1;
+
+        const clipKey = `videos/${job.data.videoId}/attempts/${processingToken}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
+
+        const existingClip = existingClips.find(
+          (item) =>
+            item.clipIndex === clipNumber &&
+            item.title === clip.title &&
+            item.reason === clip.reason &&
+            item.startTime === clip.start &&
+            item.endTime === clip.end,
+        );
+
+        if (existingClip) {
+          const uploaded = await this.storage.fileExists(
+            existingClip.storageKey,
+          );
+
+          if (uploaded) {
+            console.log(
+              `Clip ${clipNumber} already exists in R2 and matches the selection. Skipping.`,
+            );
+
+            continue;
+          }
+        }
 
         const clipOutputPath = join(
           workDir,
@@ -382,10 +563,8 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} metadata:`, clipMetadata);
 
-        // Upload clip to R2
+        // Upload clip to its attempt-specific R2 key
         const clipBuffer = await readFile(clipOutputPath);
-
-        const clipKey = `videos/${job.data.videoId}/attempts/${processingToken}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
 
         await assertLeaseOwnership();
 
@@ -402,60 +581,88 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} upload verified successfully.`);
 
-        await this.prisma.$transaction(async (tx) => {
-          const ownership = await tx.video.updateMany({
-            where: {
-              id: job.data.videoId,
-              status: 'PROCESSING',
-              processingJobId: String(job.id),
-              processingToken,
-              processingLeaseExpiresAt: {
-                gt: new Date(),
+        // Save clip metadata only after successful upload
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            const ownership = await tx.video.updateMany({
+              where: {
+                id: job.data.videoId,
+                status: 'PROCESSING',
+                processingJobId: String(job.id),
+                processingToken,
+                processingLeaseExpiresAt: {
+                  gt: new Date(),
+                },
+                deletedAt: null,
               },
-              deletedAt: null,
-            },
-            data: {
-              processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
-            },
+              data: {
+                processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
+              },
+            });
+
+            if (ownership.count === 0) {
+              leaseLost = true;
+
+              throw new Error(
+                `Processing ownership lost before saving clip metadata: ${job.data.videoId}`,
+              );
+            }
+
+            await tx.clip.upsert({
+              where: {
+                videoId_clipIndex: {
+                  videoId: job.data.videoId,
+                  clipIndex: clipNumber,
+                },
+              },
+              create: {
+                videoId: job.data.videoId,
+                clipIndex: clipNumber,
+                title: clip.title,
+                reason: clip.reason,
+                startTime: clip.start,
+                endTime: clip.end,
+                duration: clip.end - clip.start,
+                storageKey: clipKey,
+              },
+              update: {
+                title: clip.title,
+                reason: clip.reason,
+                startTime: clip.start,
+                endTime: clip.end,
+                duration: clip.end - clip.start,
+                storageKey: clipKey,
+              },
+            });
           });
 
-          if (ownership.count === 0) {
-            leaseLost = true;
+          console.log(`Clip ${clipNumber} metadata saved to database.`);
+        } catch (error) {
+          // Delete the uploaded object only if the database does not reference it.
+          try {
+            const referencedClip = await this.prisma.clip.findFirst({
+              where: {
+                videoId: job.data.videoId,
+                storageKey: clipKey,
+              },
+              select: {
+                id: true,
+              },
+            });
 
-            throw new Error(
-              `Processing ownership lost before saving clip metadata: ${job.data.videoId}`,
+            if (!referencedClip) {
+              await this.storage.deleteFile(clipKey);
+              console.log(`Deleted unreferenced clip object: ${clipKey}`);
+            }
+          } catch (cleanupError) {
+            console.error(
+              `Could not safely clean up uploaded clip ${clipKey}:`,
+              cleanupError,
             );
           }
 
-          await tx.clip.upsert({
-            where: {
-              videoId_clipIndex: {
-                videoId: job.data.videoId,
-                clipIndex: clipNumber,
-              },
-            },
-            create: {
-              videoId: job.data.videoId,
-              clipIndex: clipNumber,
-              title: clip.title,
-              reason: clip.reason,
-              startTime: clip.start,
-              endTime: clip.end,
-              duration: clip.end - clip.start,
-              storageKey: clipKey,
-            },
-            update: {
-              title: clip.title,
-              reason: clip.reason,
-              startTime: clip.start,
-              endTime: clip.end,
-              duration: clip.end - clip.start,
-              storageKey: clipKey,
-            },
-          });
-        });
-
-        console.log(`Clip ${clipNumber} metadata saved to database.`);
+          throw error;
+        }
       }
 
       await assertLeaseOwnership();

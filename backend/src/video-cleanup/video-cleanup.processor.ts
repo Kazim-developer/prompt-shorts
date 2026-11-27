@@ -17,6 +17,8 @@ export class VideoCleanupProcessor extends WorkerHost {
 
     await this.videoCleanupService.cleanupExpiredVideos();
 
-    console.log('Expired video cleanup completed.');
+    await this.videoCleanupService.cleanupOrphanedClipObjects();
+
+    console.log('Video cleanup completed.');
   }
 }
