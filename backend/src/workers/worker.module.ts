@@ -11,6 +11,8 @@ import { DeepgramModule } from '../deepgram/deepgram.module.js';
 import { VideoCleanupService } from '../video-cleanup/video-cleanup.service.js';
 import { VideoCleanupProcessor } from '../video-cleanup/video-cleanup.processor.js';
 import { VideoCleanupScheduler } from '../video-cleanup/video-cleanup.scheduler.js';
+import { EmailProcessor } from '../email/email.processor.js';
+import { EmailModule } from '../email/email.module.js';
 
 @Module({
   imports: [
@@ -53,12 +55,14 @@ import { VideoCleanupScheduler } from '../video-cleanup/video-cleanup.scheduler.
     ClipSelectionModule,
     DatabaseModule,
     DeepgramModule,
+    EmailModule,
   ],
   providers: [
     VideoProcessingProcessor,
     VideoCleanupService,
     VideoCleanupProcessor,
     VideoCleanupScheduler,
+    EmailProcessor,
   ],
 })
 export class WorkerModule {}

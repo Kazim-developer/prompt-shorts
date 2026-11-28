@@ -20,13 +20,18 @@ export class VideoProcessingService {
     private readonly storage: R2StorageService,
   ) {}
 
-  async addJob(sourceKey: string, prompt: string) {
+  async addJob(accountId: string, sourceKey: string, prompt: string) {
+    if (!sourceKey.startsWith(`uploads/${accountId}/`)) {
+      throw new BadRequestException('Invalid upload key');
+    }
+
     if (!(await this.storage.fileExists(sourceKey))) {
       throw new BadRequestException('Uploaded video not found in storage');
     }
 
     const video = await this.prisma.video.create({
       data: {
+        accountId,
         sourceKey,
         prompt,
         status: 'PENDING',
@@ -59,10 +64,11 @@ export class VideoProcessingService {
     };
   }
 
-  async getVideoById(videoId: string) {
-    const video = await this.prisma.video.findUnique({
+  async getVideoById(videoId: string, accountId: string) {
+    const video = await this.prisma.video.findFirst({
       where: {
         id: videoId,
+        accountId,
       },
       include: {
         clips: true,
@@ -86,7 +92,11 @@ export class VideoProcessingService {
     };
   }
 
-  async createUploadUrl(fileName: string, contentType: string) {
+  async createUploadUrl(
+    accountId: string,
+    fileName: string,
+    contentType: string,
+  ) {
     if (!fileName || !contentType) {
       throw new BadRequestException('File name and content type are required');
     }
@@ -101,7 +111,7 @@ export class VideoProcessingService {
       throw new BadRequestException('Invalid video file extension');
     }
 
-    const key = `uploads/${randomUUID()}${extension}`;
+    const key = `uploads/${accountId}/${randomUUID()}${extension}`;
 
     const uploadUrl = await this.storage.createPresignedUploadUrl(
       key,

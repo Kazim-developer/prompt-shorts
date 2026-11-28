@@ -82,14 +82,16 @@ export class VideoProcessingProcessor extends WorkerHost {
     let heartbeatPromise: Promise<void> | null = null;
 
     try {
-      const video = await this.prisma.video.findUnique({
+      const video = await this.prisma.video.findFirst({
         where: {
           id: job.data.videoId,
+          sourceKey: job.data.sourceKey,
         },
       });
 
       if (!video) {
-        throw new Error(`Video not found: ${job.data.videoId}`);
+        console.log(`Video no longer exists. Skipping: ${job.data.videoId}`);
+        return;
       }
 
       if (video.deletedAt) {

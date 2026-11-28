@@ -1,7 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
   provider = "prisma-client"
@@ -12,46 +8,75 @@ datasource db {
   provider = "postgresql"
 }
 
-model User {
-  id                 String               @id @default(uuid())
-  email              String               @unique
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  accounts           Account[]
-  passwordRestTokens PasswordResetToken[]
+enum AuthProvider {
+  CREDENTIALS @map("credentials")
+  GOOGLE      @map("google")
 }
 
 model Account {
-  id                String              @id @default(uuid())
-  userId            String
-  provider          String
+  id                String   @id @default(uuid())
+  email             String
+  name              String?
+  emailVerifiedAt   DateTime?
+
+  provider          AuthProvider
   providerAccountId String
   passwordHash      String?
+
   accessToken       String?
   refreshToken      String?
   expiresAt         Int?
-  name              String?
-  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sessions          Session[]
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  sessions                Session[]
+  videos                  Video[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
 
   @@unique([provider, providerAccountId])
+  @@index([email])
 }
 
 model Session {
   id           String   @id @default(uuid())
-  sessionToken String   @unique
+  tokenHash String @unique
+  accountId    String
   expiresAt    DateTime
   createdAt    DateTime @default(now())
-  accountId    String
+  updatedAt    DateTime @updatedAt
+
   account      Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
 }
 
 model PasswordResetToken {
   id        String   @id @default(uuid())
-  token     String   @unique
-  userId    String
+  tokenHash String   @unique
+  accountId String
   expiresAt DateTime
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  accountId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
 }
 
 enum VideoStatus {
@@ -63,10 +88,14 @@ enum VideoStatus {
 
 model Video {
   id          String      @id @default(cuid())
+  accountId   String
+  account     Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
   sourceKey   String
   prompt      String
   status      VideoStatus @default(PENDING)
   clips       Clip[]
+
   expiresAt   DateTime?
   processingStartedAt DateTime?
   processingEndedAt   DateTime?
@@ -78,6 +107,7 @@ model Video {
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
+  @@index([accountId])
   @@map("videos")
 }
 

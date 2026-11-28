@@ -134,6 +134,7 @@ export class VideoCleanupService {
       select: {
         id: true,
         processingToken: true,
+        processingLeaseExpiresAt: true,
       },
     });
 
@@ -155,9 +156,14 @@ export class VideoCleanupService {
       try {
         const prefix = `videos/${video.id}/`;
 
-        const activeAttemptPrefix = video.processingToken
-          ? `${prefix}attempts/${video.processingToken}/`
-          : null;
+        const hasActiveLease =
+          video.processingLeaseExpiresAt &&
+          video.processingLeaseExpiresAt > new Date();
+
+        const activeAttemptPrefix =
+          video.processingToken && hasActiveLease
+            ? `${prefix}attempts/${video.processingToken}/`
+            : null;
 
         const files = await this.storage.listFilesByPrefix(prefix);
 
