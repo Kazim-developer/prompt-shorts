@@ -46,7 +46,18 @@ export default function LoginForm() {
 
       toast.success("Login successful.");
 
-      router.replace("/");
+      const params = new URLSearchParams(window.location.search);
+      const callbackUrl = params.get("callbackUrl");
+
+      const redirectTo =
+        callbackUrl &&
+        callbackUrl.startsWith("/") &&
+        !callbackUrl.startsWith("//") &&
+        !callbackUrl.includes("\\")
+          ? callbackUrl
+          : "/";
+
+      router.replace(redirectTo);
     },
 
     onError: (error: unknown) => {

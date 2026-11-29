@@ -21,7 +21,9 @@ export default function ProtectedRoute({
 
   useEffect(() => {
     if (isUnauthorized) {
-      router.replace("/login");
+      const currentPath = window.location.pathname + window.location.search;
+
+      router.replace(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
     }
   }, [isUnauthorized, router]);
 
