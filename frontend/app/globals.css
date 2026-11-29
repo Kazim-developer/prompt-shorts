@@ -1,26 +1,187 @@
 @import "tailwindcss";
+@import "../node_modules/tw-animate-css/dist/tw-animate.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ==============================
+   Fonts
+================================ */
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("/fonts/ClashDisplay-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("/fonts/ClashDisplay-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Clash Display";
+  src: url("/fonts/ClashDisplay-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+}
+
+/* ==============================
+   Theme Colors
+================================ */
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --primary: #6a4dff;
+  --primary-hover: #5638e8;
+  --primary-light: #f5f3ff;
+
+  --heading: #111827;
+  --foreground: #111827;
+  --secondary-text: #6b7280;
+
+  --background: #f9fafb;
+  --surface: #ffffff;
+  --border: #e5e7eb;
+
+  --primary-foreground: #ffffff;
+  --radius: 0.75rem;
 }
+
+/* ==============================
+   Tailwind Theme
+================================ */
 
 @theme inline {
-  --color-background: var(--background);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-light: var(--primary-light);
+
+  --color-heading: var(--heading);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-secondary-text: var(--secondary-text);
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+
+  --font-sans: "Satoshi", sans-serif;
+  --font-heading: "Clash Display", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ==============================
+   Global Styles
+================================ */
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
 }
 
 body {
-  background: var(--background);
+  min-height: 100vh;
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Satoshi", sans-serif;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: "Clash Display", sans-serif;
+}
+
+/* ==============================
+   Semantic Color Classes
+================================ */
+
+.heading-color {
+  color: var(--heading);
+}
+
+.text-color {
+  color: var(--foreground);
+}
+
+.secondary-text-color {
+  color: var(--secondary-text);
+}
+
+.button-color {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.button-hover-color:hover {
+  background-color: var(--primary-hover);
+}
+
+.light-purple-background {
+  background-color: var(--primary-light);
+}
+
+.app-background {
+  background-color: var(--background);
+}
+
+.surface-background {
+  background-color: var(--surface);
+}
+
+.border-color {
+  border-color: var(--border);
+}
+
+/* ==============================
+   Layout Classes
+================================ */
+
+.center-section {
+  @apply w-[90%] max-w-[1000px] mx-auto;
+}
+
+.model-container {
+  @apply fixed inset-0 z-50 flex h-full w-full items-center justify-center bg-black/30 backdrop-blur-md;
+}
+
+.sidebar-container {
+  @apply fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-md min-[760px]:hidden;
+}
+
+.active-link {
+  @apply rounded-[10px] px-[10px] py-[5px] font-bold;
+  background-color: var(--primary-light);
+  color: var(--primary);
 }
