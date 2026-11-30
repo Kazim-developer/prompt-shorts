@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
@@ -22,15 +23,18 @@ type SignupResponse = {
 };
 
 export default function SignupForm() {
-  const [formData, setFormData] = useState<SignupData>({
-    name: "",
-    email: "",
-    password: "",
-  });
-
   const [showPassword, setShowPassword] = useState(false);
+
   const nameRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  const { register, handleSubmit } = useForm<SignupData>({
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+    },
+  });
 
   useEffect(() => {
     nameRef.current?.focus();
@@ -64,12 +68,10 @@ export default function SignupForm() {
     },
   });
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
+  const onSubmit = (data: SignupData) => {
     if (isPending) return;
 
-    mutate(formData);
+    mutate(data);
   };
 
   return (
@@ -82,41 +84,35 @@ export default function SignupForm() {
 
       <LineDivider />
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
         <input
-          ref={nameRef}
+          {...register("name")}
+          ref={(element) => {
+            register("name").ref(element);
+            nameRef.current = element;
+          }}
           type="text"
           placeholder="Full name"
           autoComplete="name"
-          value={formData.name}
-          onChange={(e) =>
-            setFormData((prev) => ({ ...prev, name: e.target.value }))
-          }
-          className="rounded-lg border border-[#ccc] p-2 focus:outline-none"
+          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
           required
         />
 
         <input
+          {...register("email")}
           type="email"
           placeholder="Email"
           autoComplete="email"
-          value={formData.email}
-          onChange={(e) =>
-            setFormData((prev) => ({ ...prev, email: e.target.value }))
-          }
-          className="rounded-lg border border-[#ccc] p-2 focus:outline-none"
+          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
           required
         />
 
         <input
+          {...register("password")}
           type={showPassword ? "text" : "password"}
           placeholder="Password"
           autoComplete="new-password"
-          value={formData.password}
-          onChange={(e) =>
-            setFormData((prev) => ({ ...prev, password: e.target.value }))
-          }
-          className="rounded-lg border border-[#ccc] p-2 focus:outline-none"
+          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
           required
         />
 

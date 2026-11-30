@@ -18,7 +18,7 @@ import { EmailModule } from '../email/email.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: '../.env',
+      envFilePath: '.env',
     }),
 
     BullModule.forRootAsync({

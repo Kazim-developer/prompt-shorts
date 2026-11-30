@@ -196,4 +196,41 @@ export class VideoCleanupService {
 
     console.log(`Orphan cleanup completed. Deleted ${deletedCount} objects.`);
   }
+
+  async cleanupExpiredAuthRecords(): Promise<void> {
+    const now = new Date();
+
+    const [sessions, passwordResetTokens, emailVerificationTokens] =
+      await Promise.all([
+        this.prisma.session.deleteMany({
+          where: {
+            expiresAt: {
+              lte: now,
+            },
+          },
+        }),
+
+        this.prisma.passwordResetToken.deleteMany({
+          where: {
+            expiresAt: {
+              lte: now,
+            },
+          },
+        }),
+
+        this.prisma.emailVerificationToken.deleteMany({
+          where: {
+            expiresAt: {
+              lte: now,
+            },
+          },
+        }),
+      ]);
+
+    console.log('Expired authentication records cleanup completed:', {
+      sessions: sessions.count,
+      passwordResetTokens: passwordResetTokens.count,
+      emailVerificationTokens: emailVerificationTokens.count,
+    });
+  }
 }

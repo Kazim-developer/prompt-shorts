@@ -20,6 +20,8 @@ import { ResetPasswordDto } from './dto/reset-password.dto.js';
 
 import { ConfigService } from '@nestjs/config';
 import { AuthGuard as PassportAuthGuard } from '@nestjs/passport';
+import { RequestEmailVerificationDto } from './dto/request-email-verification.dto.js';
+import { PasswordResetInfoDto } from './dto/password-reset-info.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -86,9 +88,19 @@ export class AuthController {
     return this.authService.verifyEmail(dto.token);
   }
 
+  @Post('request-email-verification')
+  requestEmailVerification(@Body() dto: RequestEmailVerificationDto) {
+    return this.authService.requestEmailVerification(dto.email);
+  }
+
   @Post('request-password-reset')
   requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
     return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Post('password-reset-info')
+  passwordResetInfo(@Body() dto: PasswordResetInfoDto) {
+    return this.authService.getPasswordResetInfo(dto.token);
   }
 
   @Post('reset-password')

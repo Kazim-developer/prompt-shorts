@@ -230,6 +230,29 @@ export class AuthService {
     return { message: 'Password reset successfully' };
   }
 
+  async getPasswordResetInfo(token: string) {
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+
+    const resetToken = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+      include: {
+        account: {
+          select: {
+            email: true,
+          },
+        },
+      },
+    });
+
+    if (!resetToken || resetToken.expiresAt <= new Date()) {
+      throw new UnauthorizedException('Invalid or expired password reset link');
+    }
+
+    return {
+      email: resetToken.account.email,
+    };
+  }
+
   async verifyEmail(token: string) {
     const tokenHash = createHash('sha256').update(token).digest('hex');
 
@@ -265,6 +288,74 @@ export class AuthService {
 
       return { message: 'Email verified successfully' };
     });
+  }
+
+  async requestEmailVerification(emailInput: string) {
+    const email = emailInput.trim().toLowerCase();
+
+    const account = await this.prisma.account.findFirst({
+      where: {
+        provider: AuthProvider.CREDENTIALS,
+        providerAccountId: email,
+      },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+      },
+    });
+
+    const genericMessage =
+      'If an unverified account exists, a verification email will be sent.';
+
+    if (!account || account.emailVerifiedAt) {
+      return { message: genericMessage };
+    }
+
+    const verificationToken = randomBytes(32).toString('hex');
+
+    const tokenHash = createHash('sha256')
+      .update(verificationToken)
+      .digest('hex');
+
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.emailVerificationToken.deleteMany({
+        where: { accountId: account.id },
+      });
+
+      await tx.emailVerificationToken.create({
+        data: {
+          tokenHash,
+          accountId: account.id,
+          expiresAt,
+        },
+      });
+    });
+
+    const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
+
+    const verificationUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+
+    await this.emailQueue.add(
+      'verification',
+      {
+        to: account.email,
+        verificationUrl,
+      },
+      {
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 5000,
+        },
+        removeOnComplete: true,
+        removeOnFail: false,
+      },
+    );
+
+    return { message: genericMessage };
   }
 
   async login(dto: LoginDto) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -21,17 +22,19 @@ type LoginResponse = {
 };
 
 export default function LoginForm() {
-  const [formData, setFormData] = useState<LoginData>({
-    email: "",
-    password: "",
-  });
-
   const [showPassword, setShowPassword] = useState(false);
 
   const emailRef = useRef<HTMLInputElement>(null);
 
   const router = useRouter();
   const queryClient = useQueryClient();
+
+  const { register, handleSubmit } = useForm<LoginData>({
+    defaultValues: {
+      email: "",
+      password: "",
+    },
+  });
 
   useEffect(() => {
     emailRef.current?.focus();
@@ -65,22 +68,23 @@ export default function LoginForm() {
         error.message.forEach((message) => {
           toast.error(message);
         });
+      } else if (
+        typeof error === "object" &&
+        error !== null &&
+        "message" in error &&
+        typeof error.message === "string"
+      ) {
+        toast.error(error.message);
       } else {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Something went wrong. Please try again.",
-        );
+        toast.error("Something went wrong. Please try again.");
       }
     },
   });
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
+  const onSubmit = (data: LoginData) => {
     if (isPending) return;
 
-    mutate(formData);
+    mutate(data);
   };
 
   return (
@@ -93,34 +97,25 @@ export default function LoginForm() {
 
       <LineDivider />
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
         <input
-          ref={emailRef}
+          {...register("email")}
+          ref={(element) => {
+            register("email").ref(element);
+            emailRef.current = element;
+          }}
           type="email"
           placeholder="Email"
           autoComplete="email"
-          value={formData.email}
-          onChange={(e) =>
-            setFormData((prev) => ({
-              ...prev,
-              email: e.target.value,
-            }))
-          }
           className="rounded-lg border border-gray-300 p-2 focus:border-black focus:outline-none"
           required
         />
 
         <input
+          {...register("password")}
           type={showPassword ? "text" : "password"}
           placeholder="Password"
           autoComplete="current-password"
-          value={formData.password}
-          onChange={(e) =>
-            setFormData((prev) => ({
-              ...prev,
-              password: e.target.value,
-            }))
-          }
           className="rounded-lg border border-gray-300 p-2 focus:border-black focus:outline-none"
           required
         />
@@ -147,6 +142,13 @@ export default function LoginForm() {
         Don&apos;t have an account?{" "}
         <Link href="/signup" className="text-blue-800">
           Sign Up
+        </Link>
+      </p>
+
+      <p className="mt-4">
+        Is Email not verified?{" "}
+        <Link href="/request-email-verification" className="text-blue-800">
+          Click here
         </Link>
       </p>
     </section>

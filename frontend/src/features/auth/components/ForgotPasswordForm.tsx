@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useForm } from "react-hook-form";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -16,6 +17,12 @@ type ForgotPasswordResponse = {
 export default function ForgotPasswordForm() {
   const emailRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  const { register, handleSubmit } = useForm<ForgotPassword>({
+    defaultValues: {
+      email: "",
+    },
+  });
 
   useEffect(() => {
     emailRef.current?.focus();
@@ -58,15 +65,14 @@ export default function ForgotPasswordForm() {
     },
   });
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-
-    const email = emailRef.current?.value;
-
-    if (!email || isPending) return;
-
-    mutate({ email });
+  const onSubmit = (data: ForgotPassword) => {
+    if (isPending) return;
+    mutate(data);
   };
+
+  const emailRegistration = register("email", {
+    required: "Email is required",
+  });
 
   return (
     <section className="forget-password-form w-[50%] min-w-[300px] max-w-[400px] rounded-xl border p-5">
@@ -74,9 +80,13 @@ export default function ForgotPasswordForm() {
         Get Reset Password Link
       </h1>
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
         <input
-          ref={emailRef}
+          {...emailRegistration}
+          ref={(element) => {
+            emailRegistration.ref(element);
+            emailRef.current = element;
+          }}
           type="email"
           placeholder="Enter email"
           autoComplete="email"
