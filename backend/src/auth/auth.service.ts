@@ -391,7 +391,7 @@ export class AuthService {
 
     const tokenHash = createHash('sha256').update(sessionToken).digest('hex');
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     await this.prisma.session.create({
       data: {

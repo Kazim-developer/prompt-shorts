@@ -46,16 +46,33 @@ export class VideoProcessingController {
     return this.videoProcessingService.getVideoById(videoId, request.user!.id);
   }
 
+  @Post('check-allowance')
+  async checkAllowance(
+    @Body('durationSeconds') durationSeconds: number,
+    @Body('fileSizeBytes') fileSizeBytes: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.videoProcessingService.checkAllowance(
+      request.user!.id,
+      durationSeconds,
+      fileSizeBytes,
+    );
+  }
+
   @Post('upload-url')
   async createUploadUrl(
     @Body('fileName') fileName: string,
     @Body('contentType') contentType: string,
+    @Body('durationSeconds') durationSeconds: number,
+    @Body('fileSizeBytes') fileSizeBytes: number,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.videoProcessingService.createUploadUrl(
       request.user!.id,
       fileName,
       contentType,
+      durationSeconds,
+      fileSizeBytes,
     );
   }
 }

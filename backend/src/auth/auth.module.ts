@@ -11,6 +11,6 @@ import { GoogleStrategy } from './google.strategy.js';
   imports: [EmailModule, PassportModule.register({ session: false })],
   controllers: [AuthController],
   providers: [AuthService, AuthGuard, GoogleStrategy],
-  exports: [AuthService],
+  exports: [AuthService, AuthGuard],
 })
 export class AuthModule {}

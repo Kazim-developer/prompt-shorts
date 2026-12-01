@@ -13,6 +13,7 @@ import { VideoCleanupProcessor } from '../video-cleanup/video-cleanup.processor.
 import { VideoCleanupScheduler } from '../video-cleanup/video-cleanup.scheduler.js';
 import { EmailProcessor } from '../email/email.processor.js';
 import { EmailModule } from '../email/email.module.js';
+import { SubscriptionModule } from '../subscription/subscription.module.js';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { EmailModule } from '../email/email.module.js';
     ClipSelectionModule,
     DatabaseModule,
     DeepgramModule,
+    SubscriptionModule,
     EmailModule,
   ],
   providers: [

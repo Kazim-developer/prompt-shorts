@@ -84,6 +84,30 @@ export class MediaService {
     };
   }
 
+  async validateVideoIntegrity(filePath: string): Promise<void> {
+    await execFileAsync(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-xerror',
+        '-i',
+        filePath,
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a?',
+        '-f',
+        'null',
+        '-',
+      ],
+      {
+        timeout: 10 * 60 * 1000,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+  }
+
   async generateCropTimeline(
     inputPath: string,
     workDir: string,

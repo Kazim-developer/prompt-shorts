@@ -9,7 +9,12 @@ import { PrismaService } from '../database/prisma.service.js';
 import { R2StorageService } from '../storage/r2-storage.service.js';
 
 import { randomUUID } from 'node:crypto';
-import { extname } from 'node:path';
+import { extname, join } from 'node:path';
+import { SubscriptionService } from '../subscription/subscription.service.js';
+import { MediaService } from '../media/media.service.js';
+
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 
 @Injectable()
 export class VideoProcessingService {
@@ -18,6 +23,8 @@ export class VideoProcessingService {
     private readonly videoQueue: Queue,
     private readonly prisma: PrismaService,
     private readonly storage: R2StorageService,
+    private readonly subscriptionService: SubscriptionService,
+    private readonly media: MediaService,
   ) {}
 
   async addJob(accountId: string, sourceKey: string, prompt: string) {
@@ -29,39 +36,206 @@ export class VideoProcessingService {
       throw new BadRequestException('Uploaded video not found in storage');
     }
 
-    const video = await this.prisma.video.create({
-      data: {
+    const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
+    const inputPath = join(workDir, 'source-video');
+
+    try {
+      await this.storage.downloadFile(sourceKey, inputPath);
+
+      const fileStats = await stat(inputPath);
+      const actualFileSizeBytes = fileStats.size;
+
+      const metadata = await this.media.getVideoMetadata(inputPath);
+
+      await this.media.validateVideoIntegrity(inputPath);
+
+      const video = await this.createVideoWithReservation(
         accountId,
         sourceKey,
         prompt,
-        status: 'PENDING',
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
-    });
+        metadata.durationSeconds,
+        actualFileSizeBytes,
+      );
 
-    const job = await this.videoQueue.add(
-      'process-video',
-      {
-        videoId: video.id,
-        sourceKey,
-        prompt,
-      },
-      {
-        jobId: video.id,
-        attempts: 3,
-        backoff: {
-          type: 'exponential',
-          delay: 5000,
+      const job = await this.videoQueue.add(
+        'process-video',
+        {
+          videoId: video.id,
+          sourceKey,
+          prompt,
         },
-        removeOnComplete: 100,
-        removeOnFail: 500,
-      },
-    );
+        {
+          jobId: video.id,
+          attempts: 3,
+          backoff: {
+            type: 'exponential',
+            delay: 5000,
+          },
+          removeOnComplete: 100,
+          removeOnFail: 500,
+        },
+      );
 
-    return {
-      video,
-      job,
-    };
+      return {
+        video,
+        job,
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        try {
+          await this.storage.deleteFile(sourceKey);
+        } catch (cleanupError) {
+          console.error(
+            'Failed to delete invalid uploaded video:',
+            cleanupError,
+          );
+        }
+      }
+
+      throw error;
+    } finally {
+      await rm(workDir, {
+        recursive: true,
+        force: true,
+      });
+    }
+  }
+
+  private async createVideoWithReservation(
+    accountId: string,
+    sourceKey: string,
+    prompt: string,
+    durationSeconds: number,
+    fileSizeBytes: number,
+  ) {
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      throw new BadRequestException('Invalid video duration');
+    }
+
+    if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) {
+      throw new BadRequestException('Invalid video file size');
+    }
+
+    const requestedSeconds = Math.ceil(durationSeconds);
+
+    // Retry PostgreSQL serialization conflicts.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            const now = new Date();
+
+            const subscription = await tx.subscription.findUnique({
+              where: { accountId },
+              include: { plan: true },
+            });
+
+            const hasPaidAccess =
+              (subscription?.status === 'ACTIVE' ||
+                subscription?.status === 'CANCELED') &&
+              subscription.currentPeriodEnd > now;
+
+            const freePlan = hasPaidAccess
+              ? null
+              : await tx.subscriptionPlan.findUnique({
+                  where: { code: 'FREE' },
+                });
+
+            const plan = hasPaidAccess ? subscription.plan : freePlan;
+
+            if (!plan) {
+              throw new Error('Free subscription plan is not configured.');
+            }
+
+            const periodStart = hasPaidAccess
+              ? subscription.currentPeriodStart
+              : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+
+            const periodEnd = hasPaidAccess
+              ? subscription.currentPeriodEnd
+              : new Date(
+                  Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+                );
+
+            const usageRecords = await tx.usageRecord.findMany({
+              where: {
+                accountId,
+                billingPeriodStart: periodStart,
+                billingPeriodEnd: periodEnd,
+              },
+              select: {
+                type: true,
+                processingSeconds: true,
+              },
+            });
+
+            const consumedSeconds = usageRecords.reduce((total, record) => {
+              if (record.type === 'CONSUMPTION') {
+                return total + record.processingSeconds;
+              }
+
+              if (record.type === 'REFUND') {
+                return total - record.processingSeconds;
+              }
+
+              return total + record.processingSeconds;
+            }, 0);
+
+            const remainingSeconds = Math.max(
+              0,
+              plan.monthlyProcessingSeconds - consumedSeconds,
+            );
+
+            if (BigInt(fileSizeBytes) > plan.maxUploadBytes) {
+              throw new BadRequestException(
+                'Video exceeds your plan upload size limit',
+              );
+            }
+
+            if (requestedSeconds > remainingSeconds) {
+              throw new BadRequestException(
+                'Insufficient processing allowance for this video',
+              );
+            }
+
+            const video = await tx.video.create({
+              data: {
+                accountId,
+                sourceKey,
+                prompt,
+                status: 'PENDING',
+                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+              },
+            });
+
+            await tx.usageRecord.create({
+              data: {
+                accountId,
+                videoId: video.id,
+                type: 'CONSUMPTION',
+                processingSeconds: requestedSeconds,
+                billingPeriodStart: periodStart,
+                billingPeriodEnd: periodEnd,
+                idempotencyKey: `video:${video.id}:consumption`,
+              },
+            });
+
+            return video;
+          },
+          {
+            isolationLevel: 'Serializable',
+          },
+        );
+      } catch (error) {
+        const errorCode = (error as { code?: string }).code;
+
+        if (errorCode !== 'P2034' || attempt === 3) {
+          throw error;
+        }
+      }
+    }
+
+    throw new Error('Unable to reserve processing allowance.');
   }
 
   async getVideoById(videoId: string, accountId: string) {
@@ -92,10 +266,54 @@ export class VideoProcessingService {
     };
   }
 
+  async checkAllowance(
+    accountId: string,
+    durationSeconds: number,
+    fileSizeBytes: number,
+  ) {
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      throw new BadRequestException('Invalid video duration');
+    }
+
+    if (!Number.isSafeInteger(fileSizeBytes) || fileSizeBytes <= 0) {
+      throw new BadRequestException('Invalid video file size');
+    }
+
+    const subscription =
+      await this.subscriptionService.getAccountSubscription(accountId);
+
+    const requestedSeconds = Math.ceil(durationSeconds);
+    const remainingSeconds = subscription.usage.remainingSeconds;
+    const maxUploadBytes = subscription.plan.maxUploadBytes;
+
+    const durationAllowed = requestedSeconds <= remainingSeconds;
+    const fileSizeAllowed = fileSizeBytes <= maxUploadBytes;
+
+    return {
+      allowed: durationAllowed && fileSizeAllowed,
+      requestedSeconds,
+      remainingSeconds,
+      fileSizeBytes,
+      maxUploadBytes,
+      plan: subscription.plan.code,
+      checks: {
+        durationAllowed,
+        fileSizeAllowed,
+      },
+      message: !fileSizeAllowed
+        ? 'Video exceeds your plan upload size limit'
+        : !durationAllowed
+          ? 'Insufficient processing allowance for this video'
+          : 'Video meets your plan upload requirements',
+    };
+  }
+
   async createUploadUrl(
     accountId: string,
     fileName: string,
     contentType: string,
+    durationSeconds: number,
+    fileSizeBytes: number,
   ) {
     if (!fileName || !contentType) {
       throw new BadRequestException('File name and content type are required');
@@ -107,8 +325,20 @@ export class VideoProcessingService {
 
     const extension = extname(fileName).toLowerCase();
 
-    if (!/^\.[a-z0-9]{1,10}$/.test(extension)) {
-      throw new BadRequestException('Invalid video file extension');
+    const allowedExtensions = ['.mp4', '.mov', '.webm', '.mkv', '.m4v', '.avi'];
+
+    if (!allowedExtensions.includes(extension)) {
+      throw new BadRequestException('Unsupported video file format');
+    }
+
+    const allowance = await this.checkAllowance(
+      accountId,
+      durationSeconds,
+      fileSizeBytes,
+    );
+
+    if (!allowance.allowed) {
+      throw new BadRequestException(allowance.message);
     }
 
     const key = `uploads/${accountId}/${randomUUID()}${extension}`;

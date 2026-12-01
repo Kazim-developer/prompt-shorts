@@ -9,6 +9,7 @@ import { VideoProcessingModule } from './video-processing/video-processing.modul
 import { StorageModule } from './storage/storage.module.js';
 import { DeepgramModule } from './deepgram/deepgram.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { SubscriptionModule } from './subscription/subscription.module.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { AuthModule } from './auth/auth.module.js';
     StorageModule,
     DeepgramModule,
     AuthModule,
+    SubscriptionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

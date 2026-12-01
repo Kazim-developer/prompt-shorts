@@ -18,6 +18,7 @@ import { writeFile } from 'node:fs/promises';
 import { setInterval, clearInterval } from 'node:timers';
 
 import { randomUUID } from 'node:crypto';
+import { SubscriptionService } from '../subscription/subscription.service.js';
 
 type VideoProcessingCheckpoint = {
   transcription?: {
@@ -46,6 +47,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly clipSelection: ClipSelectionService,
     private readonly prisma: PrismaService,
     private readonly deepgram: DeepgramService,
+    private readonly subscriptionService: SubscriptionService,
   ) {
     super();
   }
@@ -710,40 +712,37 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 
-      if (isFinalAttempt) {
-        await this.prisma.video.updateMany({
-          where: {
-            id: job.data.videoId,
-            status: 'PROCESSING',
-            processingJobId: String(job.id),
-            processingToken,
-            deletedAt: null,
-          },
-          data: {
-            status: 'FAILED',
-            processingEndedAt: new Date(),
-            processingJobId: null,
-            processingToken: null,
-            processingLeaseExpiresAt: null,
-          },
-        });
-      } else {
-        await this.prisma.video.updateMany({
-          where: {
-            id: job.data.videoId,
-            status: 'PROCESSING',
-            processingJobId: String(job.id),
-            processingToken,
-            deletedAt: null,
-          },
-          data: {
-            status: 'FAILED',
-            processingEndedAt: new Date(),
-            processingJobId: null,
-            processingToken: null,
-            processingLeaseExpiresAt: null,
-          },
-        });
+      const failureUpdate = await this.prisma.video.updateMany({
+        where: {
+          id: job.data.videoId,
+          status: 'PROCESSING',
+          processingJobId: String(job.id),
+          processingToken,
+          deletedAt: null,
+        },
+        data: {
+          status: 'FAILED',
+          processingEndedAt: new Date(),
+          processingJobId: null,
+          processingToken: null,
+          processingLeaseExpiresAt: null,
+        },
+      });
+
+      if (isFinalAttempt && failureUpdate.count === 1) {
+        try {
+          await this.subscriptionService.refundProcessingAllowance(
+            job.data.videoId,
+          );
+        } catch (refundError) {
+          console.error('Failed to refund processing allowance:', {
+            videoId: job.data.videoId,
+            error:
+              refundError instanceof Error
+                ? refundError.message
+                : String(refundError),
+          });
+        }
       }
 
       throw error;
