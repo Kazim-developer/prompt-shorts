@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { EmailService } from './email.service.js';
+import { EmailService } from '../../email/email.service.js';
 
 interface EmailJob {
   to: string;

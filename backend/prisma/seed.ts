@@ -23,6 +23,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 300 * 60,
     maxUploadBytes: 2 * 1024 * 1024 * 1024,
+    paddlePriceId: 'pri_01m8va5crkmc16n0330m092w2q',
   },
   {
     code: 'PRO',
@@ -31,6 +32,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 1000 * 60,
     maxUploadBytes: 5 * 1024 * 1024 * 1024,
+    paddlePriceId: 'pri_01m8va6mnqaxxcdx9atb3qanp2',
   },
 ];
 

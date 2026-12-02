@@ -157,6 +157,27 @@ export class R2StorageService {
     });
   }
 
+  async getFileSize(key: string): Promise<number> {
+    const response = await this.s3Client.send(
+      new HeadObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+      }),
+    );
+
+    const fileSize = response.ContentLength;
+
+    if (
+      fileSize === undefined ||
+      !Number.isSafeInteger(fileSize) ||
+      fileSize <= 0
+    ) {
+      throw new Error(`Invalid file size returned by R2: ${key}`);
+    }
+
+    return fileSize;
+  }
+
   async fileExists(key: string): Promise<boolean> {
     try {
       await this.s3Client.send(

@@ -13,7 +13,7 @@ import { extname, join } from 'node:path';
 import { SubscriptionService } from '../subscription/subscription.service.js';
 import { MediaService } from '../media/media.service.js';
 
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 
 @Injectable()
@@ -36,14 +36,13 @@ export class VideoProcessingService {
       throw new BadRequestException('Uploaded video not found in storage');
     }
 
+    const actualFileSizeBytes = await this.storage.getFileSize(sourceKey);
+
     const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
     const inputPath = join(workDir, 'source-video');
 
     try {
       await this.storage.downloadFile(sourceKey, inputPath);
-
-      const fileStats = await stat(inputPath);
-      const actualFileSizeBytes = fileStats.size;
 
       const metadata = await this.media.getVideoMetadata(inputPath);
 

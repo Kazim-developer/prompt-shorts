@@ -4,21 +4,21 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { R2StorageService } from '../storage/r2-storage.service.js';
-import { MediaService } from '../media/media.service.js';
+import { R2StorageService } from '../../storage/r2-storage.service.js';
+import { MediaService } from '../../media/media.service.js';
 
-import { OpenAIService } from '../openai/openai.service.js';
-import { ClipSelectionService } from '../clip-selection/clip-selection.service.js';
-import { PrismaService } from '../database/prisma.service.js';
-import { DeepgramService } from '../deepgram/deepgram.service.js';
+import { OpenAIService } from '../../openai/openai.service.js';
+import { ClipSelectionService } from '../../clip-selection/clip-selection.service.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { DeepgramService } from '../../deepgram/deepgram.service.js';
 
-import type { TranscriptionWord } from '../transcription/transcription.types.js';
+import type { TranscriptionWord } from 'openai/resources/audio/transcriptions.mjs';
 import { writeFile } from 'node:fs/promises';
 
 import { setInterval, clearInterval } from 'node:timers';
 
 import { randomUUID } from 'node:crypto';
-import { SubscriptionService } from '../subscription/subscription.service.js';
+import { SubscriptionService } from '../../subscription/subscription.service.js';
 
 type VideoProcessingCheckpoint = {
   transcription?: {

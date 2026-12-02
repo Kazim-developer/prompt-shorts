@@ -19,6 +19,8 @@ model Account {
   name              String?
   emailVerifiedAt   DateTime?
 
+  paddleCustomerId String? @unique
+
   provider          AuthProvider
   providerAccountId String
   passwordHash      String?
@@ -160,8 +162,8 @@ model SubscriptionPlan {
 
   maxUploadBytes BigInt @default(524288000)
 
-  lemonSqueezyProductId   String?
-  lemonSqueezyVariantId   String?  @unique
+  paddleProductId String?
+  paddlePriceId   String? @unique
 
   subscriptions           Subscription[]
 
@@ -178,9 +180,11 @@ model Subscription {
 
   status                      SubscriptionStatus @default(ACTIVE)
 
-  lemonSqueezySubscriptionId  String             @unique
-  lemonSqueezyCustomerId      String?
-  lemonSqueezyOrderId         String?
+  paddleSubscriptionId String @unique
+  paddleCustomerId     String?
+
+  paddleSubscriptionCreatedAt DateTime?
+  lastPaddleEventOccurredAt   DateTime?
 
   currentPeriodStart          DateTime
   currentPeriodEnd            DateTime
@@ -223,4 +227,30 @@ model UsageRecord {
   @@index([accountId, billingPeriodStart, billingPeriodEnd])
   @@index([videoId])
   @@map("usage_records")
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+model WebhookEvent {
+  id                  String             @id @default(uuid())
+  eventId             String             @unique
+  eventType           String
+  payload             Json?
+  occurredAt          DateTime
+  status              WebhookEventStatus @default(PENDING)
+  attempts            Int                @default(0)
+  processingStartedAt DateTime?
+  processedAt         DateTime?
+  processingError     String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([eventType])
+  @@map("webhook_events")
 }

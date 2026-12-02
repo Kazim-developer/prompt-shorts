@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { VideoCleanupService } from '../video-cleanup/video-cleanup.service.js';
+import { VideoCleanupService } from '../../video-cleanup/video-cleanup.service.js';
 
 @Processor('video-cleanup', { concurrency: 1 })
 export class VideoCleanupProcessor extends WorkerHost {

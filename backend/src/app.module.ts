@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import { DatabaseModule } from './database/database.module.js';
 import { VideoProcessingModule } from './video-processing/video-processing.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -48,7 +46,7 @@ import { SubscriptionModule } from './subscription/subscription.module.js';
     AuthModule,
     SubscriptionModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [],
+  providers: [],
 })
 export class AppModule {}
