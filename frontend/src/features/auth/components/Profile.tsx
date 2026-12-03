@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useMySubscription } from "@/features/subscription/hooks/useSubscription";
 import Logout from "./Logout";
 
 export default function Profile({ isNavbar }: { isNavbar: boolean }) {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const { data: accountSubscription } = useMySubscription(isAuthenticated);
 
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLElement>(null);
@@ -18,7 +20,6 @@ export default function Profile({ isNavbar }: { isNavbar: boolean }) {
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
@@ -26,55 +27,62 @@ export default function Profile({ isNavbar }: { isNavbar: boolean }) {
     return null;
   }
 
+  const displayName = user.name || user.email;
+  const planName = accountSubscription?.plan.name ?? "Loading plan...";
+
   return (
     <section className="relative" ref={menuRef}>
-      <section
-        className={!isNavbar ? "flex flex-col gap-[1rem] mb-[1rem]" : "static"}
+      <button
+        type="button"
+        onClick={() => isNavbar && setShowMenu((prev) => !prev)}
+        disabled={!isNavbar}
+        aria-label="Open profile menu"
+        aria-expanded={showMenu}
+        className="flex items-center gap-3 text-left"
       >
-        <button
-          type="button"
-          onClick={() => setShowMenu((prev) => !prev)}
-          disabled={!isNavbar}
-          aria-label="Open profile menu"
-          aria-expanded={showMenu}
-        >
-          <div className="cursor-pointer">
-            <h1>Profile</h1>
-          </div>
-        </button>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f5f3ff] font-semibold text-[#6a4dff]">
+          {displayName.charAt(0).toUpperCase()}
+        </span>
 
-        {!isNavbar && (
-          <div className="flex flex-col justify-start gap-[0.5rem]">
-            <p className="text-center font-[500]">{user.name || "Account"}</p>
+        <span className="flex flex-col">
+          <span className="text-sm font-medium heading-color">
+            {user.name || "Account"}
+          </span>
+          <span className="text-xs secondary-text-color">{planName}</span>
+        </span>
+      </button>
 
-            <p className="text-md text-gray-700 text-center break-all">
-              {user.email}
-            </p>
-
-            {user.provider === "GOOGLE" && (
-              <span className="text-md text-gray-700 text-center">
-                (Google)
-              </span>
-            )}
-
-            <hr className="text-gray-300 rounded-full" />
-          </div>
-        )}
-      </section>
+      {!isNavbar && (
+        <div className="mt-4 flex flex-col gap-2">
+          <p className="text-sm secondary-text-color break-all">{user.email}</p>
+          {user.provider === "GOOGLE" && (
+            <span className="text-xs secondary-text-color">Google account</span>
+          )}
+        </div>
+      )}
 
       {isNavbar && showMenu && (
-        <section className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-xl shadow-lg p-4 z-50 flex flex-col gap-[0.5rem]">
-          <p className="text-center font-[500]">{user.name || "Account"}</p>
+        <section className="absolute right-0 z-50 mt-3 flex w-64 flex-col gap-3 rounded-xl border border-color surface-background p-4 shadow-lg">
+          <div>
+            <p className="text-sm font-medium heading-color">{displayName}</p>
+            <p className="mt-1 break-all text-xs secondary-text-color">
+              {user.email}
+            </p>
+            {user.provider === "GOOGLE" && (
+              <p className="mt-1 text-xs secondary-text-color">
+                Google account
+              </p>
+            )}
+          </div>
 
-          <p className="text-sm text-gray-700 break-all text-center">
-            {user.email}
-          </p>
+          <hr className="border-color" />
 
-          {user.provider === "GOOGLE" && (
-            <span className="text-md text-gray-700 text-center">(Google)</span>
-          )}
+          <div className="flex items-center justify-between text-sm">
+            <span className="secondary-text-color">Current plan</span>
+            <span className="font-medium heading-color">{planName}</span>
+          </div>
 
-          <hr className="text-gray-200 rounded-full" />
+          <hr className="border-color" />
 
           <Logout />
         </section>

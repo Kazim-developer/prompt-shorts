@@ -147,9 +147,12 @@ export class R2StorageService {
   }
 
   async createPresignedDownloadUrl(key: string): Promise<string> {
+    const filename = key.split('/').pop()?.replace(/["\\]/g, '_') ?? 'clip.mp4';
+
     const command = new GetObjectCommand({
       Bucket: this.bucketName,
       Key: key,
+      ResponseContentDisposition: `attachment; filename="${filename}"`,
     });
 
     return getSignedUrl(this.s3Client, command, {

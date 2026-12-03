@@ -1,0 +1,339 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import { useAuth } from "@/hooks/useAuth";
+
+import {
+  useMySubscription,
+  useSubscriptionPlans,
+} from "../hooks/useSubscription";
+
+import { useSubscriptionActions } from "../hooks/useSubscriptionActions";
+
+import CancelSubscriptionModal from "./CancelSubscriptionModal";
+
+import type { SubscriptionPlan } from "../types/subscription.type";
+
+function getErrorMessage(error: unknown): string | null {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = (error as { message: unknown }).message;
+
+    if (typeof message === "string") return message;
+
+    if (
+      Array.isArray(message) &&
+      message.every((item) => typeof item === "string")
+    ) {
+      return message.join(" ");
+    }
+  }
+
+  return null;
+}
+
+function formatPrice(plan: SubscriptionPlan) {
+  if (plan.monthlyPriceCents === 0) return "Free";
+
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: plan.currency,
+    maximumFractionDigits: 0,
+  }).format(plan.monthlyPriceCents / 100);
+}
+
+function formatUploadSize(bytes: number) {
+  if (bytes >= 1024 ** 3) {
+    return `${bytes / 1024 ** 3} GB`;
+  }
+
+  return `${Math.round(bytes / 1024 ** 2)} MB`;
+}
+
+export default function Pricing() {
+  const router = useRouter();
+
+  const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
+
+  const {
+    data: plans,
+    isLoading: isPlansLoading,
+    isError: isPlansError,
+  } = useSubscriptionPlans();
+
+  const {
+    data: accountSubscription,
+    isLoading: isSubscriptionLoading,
+    isError: isSubscriptionError,
+  } = useMySubscription(isAuthenticated);
+
+  const {
+    checkout,
+    isCheckingOut,
+    checkoutError,
+    upgrade,
+    isUpgrading,
+    upgradeError,
+    cancel,
+    isCanceling,
+    cancelError,
+    cancelData,
+    resetCancel,
+  } = useSubscriptionActions();
+
+  const currentPlanCode = accountSubscription?.plan.code;
+  const subscription = accountSubscription?.subscription;
+
+  const isBusy = isCheckingOut || isUpgrading || isCanceling;
+
+  const handleCloseCancelModal = useCallback(() => {
+    if (isCanceling) return;
+
+    setIsCancelModalOpen(false);
+    resetCancel();
+  }, [isCanceling, resetCancel]);
+
+  const handleOpenCancelModal = () => {
+    resetCancel();
+    setIsCancelModalOpen(true);
+  };
+
+  if (isAuthLoading || isPlansLoading) {
+    return (
+      <section className="center-section py-20 text-center">
+        <p className="secondary-text-color">Loading pricing...</p>
+      </section>
+    );
+  }
+
+  if (isPlansError || !plans) {
+    return (
+      <section className="center-section py-20 text-center">
+        <p className="text-red-600">
+          Unable to load pricing plans. Please try again.
+        </p>
+      </section>
+    );
+  }
+
+  if (isAuthenticated && isSubscriptionLoading) {
+    return (
+      <section className="center-section py-20 text-center">
+        <p className="secondary-text-color">Loading your subscription...</p>
+      </section>
+    );
+  }
+
+  if (isAuthenticated && (isSubscriptionError || !accountSubscription)) {
+    return (
+      <section className="center-section py-20 text-center">
+        <p className="text-red-600">
+          Unable to load your subscription. Please refresh the page.
+        </p>
+      </section>
+    );
+  }
+
+  const canCancel =
+    isAuthenticated &&
+    subscription?.status === "ACTIVE" &&
+    !subscription.cancelAtPeriodEnd;
+
+  const cancelMessage = getErrorMessage(cancelError);
+
+  return (
+    <>
+      <section className="center-section py-20">
+        <div className="mb-12 text-center">
+          <p className="mb-3 text-sm font-bold uppercase tracking-wider text-primary">
+            Pricing
+          </p>
+
+          <h1 className="heading-color mb-4 text-4xl font-medium sm:text-5xl">
+            Simple plans. Powerful clips.
+          </h1>
+
+          <p className="secondary-text-color mx-auto max-w-2xl text-lg">
+            Choose the plan that fits your podcast workflow.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+          {plans.map((plan) => {
+            const isCurrentPlan = currentPlanCode === plan.code;
+
+            const canPurchase =
+              isAuthenticated &&
+              currentPlanCode === "FREE" &&
+              (plan.code === "STARTER" || plan.code === "PRO");
+
+            const canUpgrade =
+              isAuthenticated &&
+              currentPlanCode === "STARTER" &&
+              plan.code === "PRO";
+
+            const isUnavailable =
+              isAuthenticated &&
+              currentPlanCode !== "FREE" &&
+              currentPlanCode !== plan.code &&
+              !canUpgrade;
+
+            return (
+              <div
+                key={plan.id}
+                className={`surface-background border-color relative flex flex-col rounded-2xl border p-7 ${
+                  isCurrentPlan
+                    ? "ring-2 ring-primary shadow-xl shadow-purple-100"
+                    : plan.code === "PRO"
+                      ? "ring-1 ring-primary/30"
+                      : ""
+                }`}
+              >
+                {isCurrentPlan && (
+                  <div className="mb-5">
+                    <span className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-1.5 text-xs font-bold tracking-wider text-white shadow-lg shadow-purple-200">
+                      <span className="size-2 rounded-full bg-white" />
+                      CURRENT PLAN
+                    </span>
+                  </div>
+                )}
+
+                <h2 className="heading-color text-2xl font-semibold">
+                  {plan.name}
+                </h2>
+
+                <p className="heading-color mt-6 text-4xl font-bold">
+                  {formatPrice(plan)}
+                  {plan.monthlyPriceCents > 0 && (
+                    <span className="secondary-text-color text-base font-normal">
+                      /month
+                    </span>
+                  )}
+                </p>
+
+                <div className="secondary-text-color mt-6 space-y-3 text-sm">
+                  <p>
+                    {Math.floor(plan.monthlyProcessingSeconds / 60)} processing
+                    minutes/month
+                  </p>
+
+                  <p>Maximum upload: {formatUploadSize(plan.maxUploadBytes)}</p>
+                </div>
+
+                <div className="mt-auto pt-8">
+                  {isCurrentPlan ? (
+                    <div className="space-y-4">
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={handleOpenCancelModal}
+                          className="w-full rounded-lg border border-red-200 px-4 py-3 text-sm font-medium text-red-600 transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Cancel subscription
+                        </button>
+                      )}
+
+                      {subscription?.cancelAtPeriodEnd && (
+                        <div className="rounded-lg bg-amber-50 p-3 text-center">
+                          <p className="text-sm font-semibold text-amber-800">
+                            Cancellation scheduled
+                          </p>
+
+                          <p className="mt-1 text-xs text-amber-700">
+                            Your paid access ends on{" "}
+                            {new Intl.DateTimeFormat("en-US", {
+                              dateStyle: "long",
+                            }).format(new Date(subscription.currentPeriodEnd))}
+                            .
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  ) : !isAuthenticated ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(
+                          plan.code === "FREE"
+                            ? "/signup"
+                            : "/login?callbackUrl=%2Fpricing",
+                        )
+                      }
+                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium"
+                    >
+                      Get started
+                    </button>
+                  ) : canPurchase ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => checkout(plan.code as "STARTER" | "PRO")}
+                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isCheckingOut ? "Redirecting..." : "Get started"}
+                    </button>
+                  ) : canUpgrade ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => upgrade()}
+                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isUpgrading ? "Upgrading..." : "Upgrade to Pro"}
+                    </button>
+                  ) : isUnavailable ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full rounded-lg border border-color px-4 py-3 font-medium opacity-60"
+                    >
+                      {currentPlanCode === "PRO" && plan.code === "STARTER"
+                        ? "Downgrade unavailable"
+                        : "Unavailable"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {isAuthenticated && currentPlanCode === "PRO" && (
+          <p className="secondary-text-color mt-8 text-center text-sm">
+            To move to Starter, cancel your subscription and subscribe to
+            Starter after your current billing period ends.
+          </p>
+        )}
+
+        <div className="mt-8 space-y-2 text-center">
+          {getErrorMessage(checkoutError) && (
+            <p className="text-sm text-red-600">
+              {getErrorMessage(checkoutError)}
+            </p>
+          )}
+
+          {getErrorMessage(upgradeError) && (
+            <p className="text-sm text-red-600">
+              {getErrorMessage(upgradeError)}
+            </p>
+          )}
+        </div>
+      </section>
+
+      <CancelSubscriptionModal
+        planName={accountSubscription?.plan.name ?? ""}
+        isOpen={isCancelModalOpen}
+        isCanceling={isCanceling}
+        message={cancelData?.message ?? null}
+        effectiveAt={cancelData?.effectiveAt ?? null}
+        error={cancelMessage}
+        onClose={handleCloseCancelModal}
+        onConfirm={() => cancel()}
+      />
+    </>
+  );
+}

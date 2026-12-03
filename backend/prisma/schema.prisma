@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -14,10 +13,10 @@ enum AuthProvider {
 }
 
 model Account {
-  id                String   @id @default(uuid())
-  email             String
-  name              String?
-  emailVerifiedAt   DateTime?
+  id              String    @id @default(uuid())
+  email           String
+  name            String?
+  emailVerifiedAt DateTime?
 
   paddleCustomerId String? @unique
 
@@ -25,34 +24,35 @@ model Account {
   providerAccountId String
   passwordHash      String?
 
-  accessToken       String?
-  refreshToken      String?
-  expiresAt         Int?
+  accessToken  String?
+  refreshToken String?
+  expiresAt    Int?
 
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   sessions                Session[]
   videos                  Video[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
 
-  subscriptions Subscription[]
-  usageRecords  UsageRecord[]
+  subscriptions  Subscription[]
+  usageRecords   UsageRecord[]
+  supportTickets SupportTicket[]
 
   @@unique([provider, providerAccountId])
   @@index([email])
 }
 
 model Session {
-  id           String   @id @default(uuid())
-  tokenHash String @unique
-  accountId    String
-  expiresAt    DateTime
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id        String   @id @default(uuid())
+  tokenHash String   @unique
+  accountId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  account      Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId])
   @@index([expiresAt])
@@ -65,7 +65,7 @@ model PasswordResetToken {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId])
   @@index([expiresAt])
@@ -78,7 +78,7 @@ model EmailVerificationToken {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
-  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId])
   @@index([expiresAt])
@@ -92,35 +92,35 @@ enum VideoStatus {
 }
 
 model Video {
-  id          String      @id @default(cuid())
-  accountId   String
-  account     Account     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  id        String  @id @default(cuid())
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
-  sourceKey   String
-  prompt      String
-  status      VideoStatus @default(PENDING)
-  clips       Clip[]
+  sourceKey    String
+  prompt       String
+  status       VideoStatus   @default(PENDING)
+  clips        Clip[]
   usageRecords UsageRecord[]
 
-  expiresAt   DateTime?
-  processingStartedAt DateTime?
-  processingEndedAt   DateTime?
-  processingJobId String?
+  expiresAt                DateTime?
+  processingStartedAt      DateTime?
+  processingEndedAt        DateTime?
+  processingJobId          String?
   processingLeaseExpiresAt DateTime?
-  processingToken String?
-  processingCheckpoint Json?
-  deletedAt   DateTime?
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  processingToken          String?
+  processingCheckpoint     Json?
+  deletedAt                DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   @@index([accountId])
   @@map("videos")
 }
 
 model Clip {
-  id         String   @id @default(cuid())
-  videoId    String
-  video      Video    @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  id      String @id @default(cuid())
+  videoId String
+  video   Video  @relation(fields: [videoId], references: [id], onDelete: Cascade)
 
   clipIndex  Int
   title      String
@@ -130,7 +130,7 @@ model Clip {
   duration   Float
   storageKey String
 
-  createdAt  DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([videoId, clipIndex])
   @@map("clips")
@@ -152,52 +152,52 @@ enum UsageRecordType {
 }
 
 model SubscriptionPlan {
-  id                      String   @id @default(uuid())
-  code                    String   @unique
-  name                    String
-  monthlyPriceCents       Int
-  currency                String   @default("USD")
+  id                       String  @id @default(uuid())
+  code                     String  @unique
+  name                     String
+  monthlyPriceCents        Int
+  currency                 String  @default("USD")
   monthlyProcessingSeconds Int
-  isActive                Boolean  @default(true)
+  isActive                 Boolean @default(true)
 
   maxUploadBytes BigInt @default(524288000)
 
   paddleProductId String?
   paddlePriceId   String? @unique
 
-  subscriptions           Subscription[]
+  subscriptions Subscription[]
 
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("subscription_plans")
 }
 
 model Subscription {
-  id                          String             @id @default(uuid())
-  accountId                   String             @unique
-  planId                      String
+  id        String @id @default(uuid())
+  accountId String @unique
+  planId    String
 
-  status                      SubscriptionStatus @default(ACTIVE)
+  status SubscriptionStatus @default(ACTIVE)
 
-  paddleSubscriptionId String @unique
+  paddleSubscriptionId String  @unique
   paddleCustomerId     String?
 
   paddleSubscriptionCreatedAt DateTime?
   lastPaddleEventOccurredAt   DateTime?
 
-  currentPeriodStart          DateTime
-  currentPeriodEnd            DateTime
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
 
-  cancelAtPeriodEnd           Boolean            @default(false)
-  canceledAt                  DateTime?
-  endedAt                     DateTime?
+  cancelAtPeriodEnd Boolean   @default(false)
+  canceledAt        DateTime?
+  endedAt           DateTime?
 
-  account                     Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  plan                        SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  account Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  plan    SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
 
-  createdAt                   DateTime           @default(now())
-  updatedAt                   DateTime           @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([planId])
   @@index([status])
@@ -206,23 +206,23 @@ model Subscription {
 }
 
 model UsageRecord {
-  id                  String          @id @default(uuid())
-  accountId           String
-  videoId             String?
+  id        String  @id @default(uuid())
+  accountId String
+  videoId   String?
 
-  type                UsageRecordType
-  processingSeconds   Int
-  reason              String?
+  type              UsageRecordType
+  processingSeconds Int
+  reason            String?
 
-  billingPeriodStart  DateTime
-  billingPeriodEnd    DateTime
+  billingPeriodStart DateTime
+  billingPeriodEnd   DateTime
 
-  idempotencyKey      String          @unique
+  idempotencyKey String @unique
 
-  account             Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  video               Video?          @relation(fields: [videoId], references: [id], onDelete: SetNull)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  video   Video?  @relation(fields: [videoId], references: [id], onDelete: SetNull)
 
-  createdAt           DateTime        @default(now())
+  createdAt DateTime @default(now())
 
   @@index([accountId, billingPeriodStart, billingPeriodEnd])
   @@index([videoId])
@@ -253,4 +253,38 @@ model WebhookEvent {
   @@index([status, createdAt])
   @@index([eventType])
   @@map("webhook_events")
+}
+
+enum SupportTicketCategory {
+  TECHNICAL_ISSUE
+  BILLING
+  FEATURE_REQUEST
+  BUG_REPORT
+  GENERAL_QUESTION
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SupportTicket {
+  id        String @id @default(cuid())
+  accountId String
+
+  subject  String
+  message  String
+  category SupportTicketCategory
+  status   SupportTicketStatus   @default(OPEN)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([accountId, createdAt])
+  @@index([status])
+  @@map("support_tickets")
 }

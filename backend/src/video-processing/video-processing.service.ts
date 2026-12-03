@@ -252,6 +252,16 @@ export class VideoProcessingService {
       throw new NotFoundException('Video not found');
     }
 
+    const job = await this.videoQueue.getJob(videoId);
+
+    const processing = job
+      ? {
+          queueState: await job.getState(),
+          attemptsMade: job.attemptsMade,
+          maxAttempts: job.opts.attempts ?? 1,
+        }
+      : null;
+
     const clips = await Promise.all(
       video.clips.map(async (clip) => ({
         ...clip,
@@ -261,6 +271,7 @@ export class VideoProcessingService {
 
     return {
       ...video,
+      processing,
       clips,
     };
   }

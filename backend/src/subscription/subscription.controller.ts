@@ -3,7 +3,7 @@ import type { AuthenticatedRequest } from '../auth/auth.guard.js';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { SubscriptionService } from './subscription.service.js';
 
-@Controller('subscriptions')
+@Controller('subscription')
 export class SubscriptionController {
   constructor(private readonly subscriptionService: SubscriptionService) {}
 
@@ -25,5 +25,17 @@ export class SubscriptionController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.subscriptionService.createCheckout(request.user!.id, planCode);
+  }
+
+  @Post('cancel')
+  @UseGuards(AuthGuard)
+  cancelSubscription(@Req() request: AuthenticatedRequest) {
+    return this.subscriptionService.cancelSubscription(request.user!.id);
+  }
+
+  @Post('upgrade')
+  @UseGuards(AuthGuard)
+  upgradeSubscription(@Req() request: AuthenticatedRequest) {
+    return this.subscriptionService.upgradeSubscription(request.user!.id);
   }
 }

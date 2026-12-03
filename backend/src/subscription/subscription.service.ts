@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { PaddleService } from './paddle/paddle.service.js';
 
@@ -10,7 +14,7 @@ export class SubscriptionService {
   ) {}
 
   async getPlans() {
-    return this.prisma.subscriptionPlan.findMany({
+    const plans = await this.prisma.subscriptionPlan.findMany({
       where: { isActive: true },
       select: {
         id: true,
@@ -19,11 +23,17 @@ export class SubscriptionService {
         monthlyPriceCents: true,
         currency: true,
         monthlyProcessingSeconds: true,
+        maxUploadBytes: true,
       },
       orderBy: {
         monthlyPriceCents: 'asc',
       },
     });
+
+    return plans.map((plan) => ({
+      ...plan,
+      maxUploadBytes: Number(plan.maxUploadBytes),
+    }));
   }
 
   async getAccountSubscription(accountId: string) {
@@ -400,12 +410,119 @@ export class SubscriptionService {
     );
   }
 
+  async upgradeSubscription(accountId: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { accountId },
+      include: {
+        plan: true,
+      },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('No paid subscription found.');
+    }
+
+    if (subscription.status !== 'ACTIVE') {
+      throw new ConflictException('Only active subscriptions can be upgraded.');
+    }
+
+    if (subscription.plan.code !== 'STARTER') {
+      throw new ConflictException(
+        'Only Starter subscriptions can be upgraded to Pro.',
+      );
+    }
+
+    const proPlan = await this.prisma.subscriptionPlan.findUnique({
+      where: { code: 'PRO' },
+    });
+
+    if (!proPlan?.isActive || !proPlan.paddlePriceId) {
+      throw new NotFoundException(
+        'Pro subscription plan is not configured correctly.',
+      );
+    }
+
+    // First, remove the scheduled cancellation.
+    await this.paddleService.client.subscriptions.update(
+      subscription.paddleSubscriptionId,
+      {
+        scheduledChange: null,
+      },
+    );
+
+    // Then, upgrade to Pro with immediate proration.
+    await this.paddleService.client.subscriptions.update(
+      subscription.paddleSubscriptionId,
+      {
+        items: [
+          {
+            priceId: proPlan.paddlePriceId,
+            quantity: 1,
+          },
+        ],
+        prorationBillingMode: 'prorated_immediately',
+      },
+    );
+
+    return {
+      message: 'Subscription upgrade requested successfully.',
+      currentPlan: 'STARTER',
+      targetPlan: 'PRO',
+      prorationBillingMode: 'prorated_immediately',
+    };
+  }
+
+  async cancelSubscription(accountId: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { accountId },
+      select: {
+        status: true,
+        paddleSubscriptionId: true,
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: true,
+      },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException('No paid subscription found.');
+    }
+
+    if (subscription.status !== 'ACTIVE') {
+      throw new ConflictException('Only active subscriptions can be canceled.');
+    }
+
+    if (subscription.cancelAtPeriodEnd) {
+      throw new ConflictException(
+        'Subscription cancellation is already scheduled.',
+      );
+    }
+
+    if (subscription.currentPeriodEnd <= new Date()) {
+      throw new ConflictException(
+        'Subscription billing period has already ended.',
+      );
+    }
+
+    await this.paddleService.client.subscriptions.cancel(
+      subscription.paddleSubscriptionId,
+      {
+        effectiveFrom: 'next_billing_period',
+      },
+    );
+
+    return {
+      message: 'Subscription cancellation scheduled successfully.',
+      cancelAtPeriodEnd: true,
+      effectiveAt: subscription.currentPeriodEnd,
+    };
+  }
+
   async createCheckout(accountId: string, planCode: string) {
     if (planCode !== 'STARTER' && planCode !== 'PRO') {
       throw new Error('Invalid subscription plan.');
     }
 
-    const [account, plan] = await Promise.all([
+    const [account, plan, subscription] = await Promise.all([
       this.prisma.account.findUnique({
         where: { id: accountId },
         select: { id: true, email: true },
@@ -413,6 +530,11 @@ export class SubscriptionService {
 
       this.prisma.subscriptionPlan.findUnique({
         where: { code: planCode },
+      }),
+
+      this.prisma.subscription.findUnique({
+        where: { accountId },
+        select: { status: true },
       }),
     ]);
 
@@ -422,6 +544,12 @@ export class SubscriptionService {
 
     if (!plan?.paddlePriceId) {
       throw new Error('Paddle price is not configured for this plan.');
+    }
+
+    if (subscription && subscription.status !== 'CANCELED') {
+      throw new ConflictException(
+        'You already have a paid subscription. Cancel your current subscription and wait until it expires before purchasing another plan.',
+      );
     }
 
     const transaction = await this.paddleService.client.transactions.create({
