@@ -55,7 +55,9 @@ export type VideoClip = {
   startTime: number;
   endTime: number;
   duration: number;
-  url: string;
+  status: "UPLOADING" | "READY";
+  url: string | null;
+  previewUrl: string | null;
 };
 
 export type VideoProcessingResult = {

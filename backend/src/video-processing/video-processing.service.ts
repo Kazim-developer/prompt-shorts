@@ -265,7 +265,14 @@ export class VideoProcessingService {
     const clips = await Promise.all(
       video.clips.map(async (clip) => ({
         ...clip,
-        url: await this.storage.createPresignedDownloadUrl(clip.storageKey),
+        url:
+          clip.status === 'READY'
+            ? await this.storage.createPresignedDownloadUrl(clip.storageKey)
+            : null,
+        previewUrl:
+          clip.status === 'READY'
+            ? await this.storage.createPresignedPreviewUrl(clip.storageKey)
+            : null,
       })),
     );
 

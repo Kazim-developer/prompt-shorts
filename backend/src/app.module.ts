@@ -8,6 +8,7 @@ import { StorageModule } from './storage/storage.module.js';
 import { DeepgramModule } from './deepgram/deepgram.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SubscriptionModule } from './subscription/subscription.module.js';
+import { SupportModule } from './support/support.module.js';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { SubscriptionModule } from './subscription/subscription.module.js';
     DeepgramModule,
     AuthModule,
     SubscriptionModule,
+    SupportModule,
   ],
   controllers: [],
   providers: [],

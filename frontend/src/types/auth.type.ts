@@ -4,4 +4,5 @@ export type AuthUser = {
   name: string | null;
   provider: "CREDENTIALS" | "GOOGLE";
   emailVerifiedAt: string | null;
+  role: "USER" | "ADMIN";
 };

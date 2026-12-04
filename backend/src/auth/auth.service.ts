@@ -491,6 +491,7 @@ export class AuthService {
             name: true,
             provider: true,
             emailVerifiedAt: true,
+            role: true,
           },
         },
       },
@@ -517,6 +518,7 @@ export class AuthService {
       name: session.account.name,
       provider: session.account.provider,
       emailVerifiedAt: session.account.emailVerifiedAt,
+      role: session.account.role,
     };
   }
 

@@ -510,6 +510,7 @@ export class VideoProcessingProcessor extends WorkerHost {
           startTime: true,
           endTime: true,
           storageKey: true,
+          status: true,
         },
       });
 
@@ -532,7 +533,7 @@ export class VideoProcessingProcessor extends WorkerHost {
             existingClip.storageKey,
           );
 
-          if (uploaded) {
+          if (uploaded && existingClip.status === 'READY') {
             console.log(
               `Clip ${clipNumber} already exists in R2 and matches the selection. Skipping.`,
             );
@@ -562,12 +563,67 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} extracted successfully.`);
 
-        // Inspect extracted clip
         const clipMetadata = await this.media.getVideoMetadata(clipOutputPath);
 
         console.log(`Clip ${clipNumber} metadata:`, clipMetadata);
 
-        // Upload clip to its attempt-specific R2 key
+        await assertLeaseOwnership();
+
+        // Create or update the clip record before uploading.
+        await this.prisma.$transaction(async (tx) => {
+          const ownership = await tx.video.updateMany({
+            where: {
+              id: job.data.videoId,
+              status: 'PROCESSING',
+              processingJobId: String(job.id),
+              processingToken,
+              processingLeaseExpiresAt: {
+                gt: new Date(),
+              },
+              deletedAt: null,
+            },
+            data: {
+              processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
+            },
+          });
+
+          if (ownership.count === 0) {
+            leaseLost = true;
+            throw new Error(
+              `Processing ownership lost before preparing clip: ${job.data.videoId}`,
+            );
+          }
+
+          await tx.clip.upsert({
+            where: {
+              videoId_clipIndex: {
+                videoId: job.data.videoId,
+                clipIndex: clipNumber,
+              },
+            },
+            create: {
+              videoId: job.data.videoId,
+              clipIndex: clipNumber,
+              title: clip.title,
+              reason: clip.reason,
+              startTime: clip.start,
+              endTime: clip.end,
+              duration: clip.end - clip.start,
+              storageKey: clipKey,
+              status: 'UPLOADING',
+            },
+            update: {
+              title: clip.title,
+              reason: clip.reason,
+              startTime: clip.start,
+              endTime: clip.end,
+              duration: clip.end - clip.start,
+              storageKey: clipKey,
+              status: 'UPLOADING',
+            },
+          });
+        });
+
         const clipBuffer = await readFile(clipOutputPath);
 
         await assertLeaseOwnership();
@@ -576,7 +632,6 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} uploaded to R2:`, clipKey);
 
-        // Verify uploaded clip
         const uploaded = await this.storage.fileExists(clipKey);
 
         if (!uploaded) {
@@ -585,88 +640,45 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         console.log(`Clip ${clipNumber} upload verified successfully.`);
 
-        // Save clip metadata only after successful upload
-        try {
-          await this.prisma.$transaction(async (tx) => {
-            const ownership = await tx.video.updateMany({
-              where: {
-                id: job.data.videoId,
-                status: 'PROCESSING',
-                processingJobId: String(job.id),
-                processingToken,
-                processingLeaseExpiresAt: {
-                  gt: new Date(),
-                },
-                deletedAt: null,
+        // Mark the clip READY only after R2 verification.
+        await this.prisma.$transaction(async (tx) => {
+          const ownership = await tx.video.updateMany({
+            where: {
+              id: job.data.videoId,
+              status: 'PROCESSING',
+              processingJobId: String(job.id),
+              processingToken,
+              processingLeaseExpiresAt: {
+                gt: new Date(),
               },
-              data: {
-                processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
-              },
-            });
-
-            if (ownership.count === 0) {
-              leaseLost = true;
-
-              throw new Error(
-                `Processing ownership lost before saving clip metadata: ${job.data.videoId}`,
-              );
-            }
-
-            await tx.clip.upsert({
-              where: {
-                videoId_clipIndex: {
-                  videoId: job.data.videoId,
-                  clipIndex: clipNumber,
-                },
-              },
-              create: {
-                videoId: job.data.videoId,
-                clipIndex: clipNumber,
-                title: clip.title,
-                reason: clip.reason,
-                startTime: clip.start,
-                endTime: clip.end,
-                duration: clip.end - clip.start,
-                storageKey: clipKey,
-              },
-              update: {
-                title: clip.title,
-                reason: clip.reason,
-                startTime: clip.start,
-                endTime: clip.end,
-                duration: clip.end - clip.start,
-                storageKey: clipKey,
-              },
-            });
+              deletedAt: null,
+            },
+            data: {
+              processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
+            },
           });
 
-          console.log(`Clip ${clipNumber} metadata saved to database.`);
-        } catch (error) {
-          // Delete the uploaded object only if the database does not reference it.
-          try {
-            const referencedClip = await this.prisma.clip.findFirst({
-              where: {
-                videoId: job.data.videoId,
-                storageKey: clipKey,
-              },
-              select: {
-                id: true,
-              },
-            });
-
-            if (!referencedClip) {
-              await this.storage.deleteFile(clipKey);
-              console.log(`Deleted unreferenced clip object: ${clipKey}`);
-            }
-          } catch (cleanupError) {
-            console.error(
-              `Could not safely clean up uploaded clip ${clipKey}:`,
-              cleanupError,
+          if (ownership.count === 0) {
+            leaseLost = true;
+            throw new Error(
+              `Processing ownership lost before marking clip ready: ${job.data.videoId}`,
             );
           }
 
-          throw error;
-        }
+          await tx.clip.update({
+            where: {
+              videoId_clipIndex: {
+                videoId: job.data.videoId,
+                clipIndex: clipNumber,
+              },
+            },
+            data: {
+              status: 'READY',
+            },
+          });
+        });
+
+        console.log(`Clip ${clipNumber} is now READY.`);
       }
 
       await assertLeaseOwnership();

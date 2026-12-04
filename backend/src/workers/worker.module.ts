@@ -53,6 +53,7 @@ import { SubscriptionModule } from '../subscription/subscription.module.js';
     BullModule.registerQueue({ name: 'video-processing' }),
     BullModule.registerQueue({ name: 'video-cleanup' }),
     BullModule.registerQueue({ name: 'paddle-webhooks' }),
+    BullModule.registerQueue({ name: 'email' }),
 
     StorageModule,
     MediaModule,

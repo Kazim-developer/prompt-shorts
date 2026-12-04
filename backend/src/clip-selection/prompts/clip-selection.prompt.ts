@@ -88,7 +88,6 @@ CRITICAL RELEVANCE REQUIREMENTS:
 
 CLIP QUALITY REQUIREMENTS:
 
-- Each clip must be between 5 and 120 seconds.
 - Use timestamps in seconds.
 - Start and end timestamps must be within the video duration.
 - Use supplied segment timestamps to determine clip boundaries.

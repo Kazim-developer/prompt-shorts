@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import Profile from "@/features/auth/components/Profile";
 
 export default function Navbar() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   return (
     <header className="border-b border-color surface-background">
@@ -40,6 +40,15 @@ export default function Navbar() {
               >
                 Support
               </Link>
+
+              {user?.role === "ADMIN" && (
+                <Link
+                  href="/admin/support"
+                  className="secondary-text-color transition hover:text-[#6a4dff]"
+                >
+                  Admin Support
+                </Link>
+              )}
 
               <Profile isNavbar />
             </>

@@ -160,6 +160,21 @@ export class R2StorageService {
     });
   }
 
+  async createPresignedPreviewUrl(key: string): Promise<string> {
+    const filename = key.split('/').pop()?.replace(/["\\]/g, '_') ?? 'clip.mp4';
+
+    const command = new GetObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+      ResponseContentDisposition: `inline; filename="${filename}"`,
+      ResponseContentType: 'video/mp4',
+    });
+
+    return getSignedUrl(this.s3Client, command, {
+      expiresIn: 3600,
+    });
+  }
+
   async getFileSize(key: string): Promise<number> {
     const response = await this.s3Client.send(
       new HeadObjectCommand({

@@ -12,9 +12,15 @@ enum AuthProvider {
   GOOGLE      @map("google")
 }
 
+enum AccountRole {
+  USER
+  ADMIN
+}
+
 model Account {
   id              String    @id @default(uuid())
   email           String
+  role AccountRole @default(USER)
   name            String?
   emailVerifiedAt DateTime?
 
@@ -39,6 +45,8 @@ model Account {
   subscriptions  Subscription[]
   usageRecords   UsageRecord[]
   supportTickets SupportTicket[]
+
+  supportTicketReplies SupportTicketReply[]
 
   @@unique([provider, providerAccountId])
   @@index([email])
@@ -117,6 +125,11 @@ model Video {
   @@map("videos")
 }
 
+enum ClipStatus {
+  UPLOADING
+  READY
+}
+
 model Clip {
   id      String @id @default(cuid())
   videoId String
@@ -129,6 +142,8 @@ model Clip {
   endTime    Float
   duration   Float
   storageKey String
+
+  status ClipStatus @default(UPLOADING)
 
   createdAt DateTime @default(now())
 
@@ -279,6 +294,8 @@ model SupportTicket {
   category SupportTicketCategory
   status   SupportTicketStatus   @default(OPEN)
 
+  replies SupportTicketReply[]
+
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
@@ -287,4 +304,21 @@ model SupportTicket {
   @@index([accountId, createdAt])
   @@index([status])
   @@map("support_tickets")
+}
+
+model SupportTicketReply {
+  id        String @id @default(cuid())
+  ticketId  String
+  accountId String
+  message   String
+
+  ticket  SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  account Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ticketId, createdAt])
+  @@index([accountId])
+  @@map("support_ticket_replies")
 }

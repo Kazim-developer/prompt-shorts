@@ -168,14 +168,16 @@ question-and-answer exchanges:
 2. Prioritize relevance, completeness, and meaningful content.
 3. Avoid repetitive selections.
 
-DURATION:
+EXCHANGE BOUNDARIES:
 
-1. Each complete exchange must fit within 5 to 120 seconds.
-2. Exclude an exchange shorter than 5 seconds.
-3. Exclude an exchange longer than 120 seconds.
-4. Never truncate a question or answer to satisfy the duration limit.
-5. Determine duration using the start and end timestamps of the
-   selected segments.
+1. Preserve the complete question and its corresponding answer.
+2. Include all directly related follow-up questions and responses
+   that belong to the same conversational interaction.
+3. Do not impose minimum or maximum duration restrictions.
+4. Never truncate, shorten, or split a complete exchange merely
+   to satisfy an arbitrary duration target.
+5. Determine start and end indexes from the actual transcript
+   segments that contain the complete interaction.
 
 OUTPUT QUALITY:
 

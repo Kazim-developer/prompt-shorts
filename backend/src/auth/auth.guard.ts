@@ -14,6 +14,7 @@ export interface AuthenticatedRequest extends Request {
     name: string | null;
     provider: string;
     emailVerifiedAt: Date | null;
+    role: 'USER' | 'ADMIN';
   };
 }
 

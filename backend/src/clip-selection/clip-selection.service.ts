@@ -117,77 +117,6 @@ ${JSON.stringify(indexedSegments)}
         continue;
       }
 
-      const originalDuration = end - start;
-
-      if (originalDuration > 120) {
-        console.log(
-          `Rejecting Q&A exchange with invalid duration: ${originalDuration} seconds`,
-          exchange,
-        );
-        continue;
-      }
-
-      if (originalDuration < 5) {
-        const requiredPadding = 5 - originalDuration;
-
-        const previousSegment =
-          startSegmentIndex > 0 ? segments[startSegmentIndex - 1] : undefined;
-
-        const nextSegment =
-          endSegmentIndex + 1 < segments.length
-            ? segments[endSegmentIndex + 1]
-            : undefined;
-
-        const availableBefore = previousSegment
-          ? Math.max(0, start - previousSegment.end)
-          : start;
-
-        const availableAfter = nextSegment
-          ? Math.max(0, nextSegment.start - end)
-          : videoDuration - end;
-
-        if (availableBefore + availableAfter < requiredPadding) {
-          console.log(
-            `Rejecting short Q&A exchange: insufficient transcript-free padding. Duration: ${originalDuration} seconds`,
-            exchange,
-          );
-          continue;
-        }
-
-        let paddingBefore = Math.min(availableBefore, requiredPadding / 2);
-
-        let paddingAfter = Math.min(
-          availableAfter,
-          requiredPadding - paddingBefore,
-        );
-
-        const remainingPadding = requiredPadding - paddingBefore - paddingAfter;
-
-        const additionalBefore = Math.min(
-          availableBefore - paddingBefore,
-          remainingPadding,
-        );
-
-        paddingBefore += additionalBefore;
-
-        const additionalAfter = Math.min(
-          availableAfter - paddingAfter,
-          remainingPadding - additionalBefore,
-        );
-
-        paddingAfter += additionalAfter;
-
-        start -= paddingBefore;
-        end += paddingAfter;
-
-        console.log('Extended short Q&A exchange:', {
-          originalDuration,
-          paddingBefore,
-          paddingAfter,
-          finalDuration: end - start,
-        });
-      }
-
       if (startSegmentIndex <= previousEndSegmentIndex) {
         console.log(
           'Rejecting overlapping or out-of-order Q&A exchange:',
@@ -324,16 +253,6 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
       ) {
         console.log(
           `Rejecting clip with invalid timestamps: ${clip.start} - ${clip.end}`,
-        );
-
-        return false;
-      }
-
-      const duration = clip.end - clip.start;
-
-      if (duration < 5 || duration > Math.min(120, videoDuration)) {
-        console.log(
-          `Rejecting clip with invalid duration: ${duration} seconds`,
         );
 
         return false;

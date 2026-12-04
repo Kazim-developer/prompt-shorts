@@ -33,7 +33,6 @@ type PromptFormValues = {
 
 type UploadVariables = {
   file: File;
-  prompt: string;
   durationSeconds: number;
 };
 
@@ -123,6 +122,10 @@ function isRetryPending(video: VideoProcessingResult | undefined): boolean {
 }
 
 function downloadClip(clip: VideoClip) {
+  if (!clip.url || clip.status !== "READY") {
+    return;
+  }
+
   const anchor = document.createElement("a");
   anchor.href = clip.url;
   anchor.download = `clip-${String(clip.clipIndex).padStart(3, "0")}.mp4`;
@@ -133,7 +136,9 @@ function downloadClip(clip: VideoClip) {
 }
 
 function downloadAllClips(clips: VideoClip[]) {
-  clips.forEach((clip) => downloadClip(clip));
+  clips
+    .filter((clip) => clip.status === "READY" && clip.url)
+    .forEach(downloadClip);
 }
 
 export default function VideoWorkspace() {
@@ -145,6 +150,7 @@ export default function VideoWorkspace() {
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
+  const [sourceKey, setSourceKey] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -162,7 +168,7 @@ export default function VideoWorkspace() {
   const prompt = watch("prompt") ?? "";
 
   const uploadMutation = useMutation({
-    mutationFn: async ({ file, prompt, durationSeconds }: UploadVariables) => {
+    mutationFn: async ({ file, durationSeconds }: UploadVariables) => {
       const contentType = getContentType(file);
 
       if (!contentType) {
@@ -197,14 +203,28 @@ export default function VideoWorkspace() {
         throw new Error("Your video could not be uploaded. Please try again.");
       }
 
-      return createVideoJob({
-        sourceKey: upload.key,
-        prompt,
-      });
+      return upload.key;
     },
+    onSuccess: (key) => {
+      setSourceKey(key);
+      toast.success("Video uploaded successfully.");
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error));
+    },
+  });
+
+  const extractionMutation = useMutation({
+    mutationFn: ({
+      sourceKey,
+      prompt,
+    }: {
+      sourceKey: string;
+      prompt: string;
+    }) => createVideoJob({ sourceKey, prompt }),
     onSuccess: (result) => {
       setActiveVideoId(result.videoId);
-      toast.success("Video uploaded. Clip extraction has started.");
+      toast.success("Clip extraction has started.");
       queryClient.invalidateQueries({
         queryKey: ["video-processing"],
       });
@@ -239,6 +259,14 @@ export default function VideoWorkspace() {
 
   const video = videoQuery.data;
   const clips = video?.clips ?? [];
+
+  const readyClips = clips.filter(
+    (clip) =>
+      clip.status === "READY" && Boolean(clip.url) && Boolean(clip.previewUrl),
+  );
+
+  const uploadingClips = clips.filter((clip) => clip.status === "UPLOADING");
+
   const retryPending = isRetryPending(video);
 
   const isExtracting =
@@ -249,7 +277,8 @@ export default function VideoWorkspace() {
   const isCompleted = video?.status === "COMPLETED";
   const isFailed = video?.status === "FAILED" && !retryPending;
 
-  const isBusy = uploadMutation.isPending || isExtracting;
+  const isBusy =
+    uploadMutation.isPending || extractionMutation.isPending || isExtracting;
 
   const handleFileChange = (selectedFile?: File) => {
     if (!selectedFile) {
@@ -284,6 +313,9 @@ export default function VideoWorkspace() {
     setDurationSeconds(null);
     setFileError(null);
 
+    setSourceKey(null);
+    setActiveVideoId(null);
+
     const videoElement = document.createElement("video");
     const objectUrl = URL.createObjectURL(selectedFile);
 
@@ -297,6 +329,11 @@ export default function VideoWorkspace() {
           videoElement.duration > 0
         ) {
           setDurationSeconds(videoElement.duration);
+
+          uploadMutation.mutate({
+            file: selectedFile,
+            durationSeconds: videoElement.duration,
+          });
         } else {
           setFileError("Unable to determine this video's duration.");
         }
@@ -336,26 +373,23 @@ export default function VideoWorkspace() {
     setDurationSeconds(null);
     setFileError(null);
 
+    setSourceKey(null);
+    setActiveVideoId(null);
+
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
   const onSubmit = handleSubmit(({ prompt }) => {
-    if (!file) {
-      toast.error("Please select a video first.");
+    if (!sourceKey) {
+      toast.error("Please wait until your video has finished uploading.");
       return;
     }
 
-    if (durationSeconds === null) {
-      toast.error("Please wait until your video has been read.");
-      return;
-    }
-
-    uploadMutation.mutate({
-      file,
+    extractionMutation.mutate({
+      sourceKey,
       prompt: prompt.trim(),
-      durationSeconds,
     });
   });
 
@@ -570,18 +604,18 @@ Keep related questions and follow-up answers together in the same clip. Include 
 
             <button
               type="submit"
-              disabled={
-                isBusy ||
-                !file ||
-                durationSeconds === null ||
-                Boolean(fileError)
-              }
+              disabled={isBusy || !sourceKey || Boolean(fileError)}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#6a4dff] px-7 py-3 text-sm font-semibold text-white shadow-lg shadow-[#6a4dff]/20 transition hover:bg-[#5638e8] hover:shadow-[#6a4dff]/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
             >
               {uploadMutation.isPending ? (
                 <>
                   <LoaderCircle size={17} className="animate-spin" />
                   Uploading video...
+                </>
+              ) : extractionMutation.isPending ? (
+                <>
+                  <LoaderCircle size={17} className="animate-spin" />
+                  Starting extraction...
                 </>
               ) : isExtracting ? (
                 <>
@@ -610,9 +644,10 @@ Keep related questions and follow-up answers together in the same clip. Include 
                   Extracted clips
                 </h2>
 
-                {isCompleted && clips.length > 0 && (
+                {readyClips.length > 0 && (
                   <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-600">
-                    {clips.length} {clips.length === 1 ? "clip" : "clips"}
+                    {readyClips.length}{" "}
+                    {readyClips.length === 1 ? "clip ready" : "clips ready"}
                   </span>
                 )}
               </div>
@@ -621,14 +656,16 @@ Keep related questions and follow-up answers together in the same clip. Include 
                 {isCompleted
                   ? "Your generated clips are ready."
                   : isExtracting
-                    ? "Your recording is being processed."
+                    ? readyClips.length > 0
+                      ? "Your clips are appearing as each one finishes uploading."
+                      : "Your recording is being processed."
                     : isFailed
                       ? "We couldn't finish processing this recording."
                       : "Your generated clips will appear here."}
               </p>
             </div>
 
-            {isCompleted && clips.length > 0 && (
+            {readyClips.length > 0 && (
               <button
                 type="button"
                 onClick={() => downloadAllClips(clips)}
@@ -642,22 +679,24 @@ Keep related questions and follow-up answers together in the same clip. Include 
 
           <div className="h-[390px] overflow-y-auto p-5 sm:p-7">
             {/* Initial empty state */}
-            {!activeVideoId && (
-              <div className="flex h-full flex-col items-center justify-center text-center">
-                <span className="flex size-16 items-center justify-center rounded-2xl bg-[#6a4dff]/[0.07] text-[#6a4dff]">
-                  <Film size={29} strokeWidth={1.5} />
-                </span>
+            {!activeVideoId &&
+              !uploadMutation.isPending &&
+              !extractionMutation.isPending && (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <span className="flex size-16 items-center justify-center rounded-2xl bg-[#6a4dff]/[0.07] text-[#6a4dff]">
+                    <Film size={29} strokeWidth={1.5} />
+                  </span>
 
-                <h3 className="mt-5 text-base font-semibold heading-color">
-                  Your clips will appear here
-                </h3>
+                  <h3 className="mt-5 text-base font-semibold heading-color">
+                    Your clips will appear here
+                  </h3>
 
-                <p className="mt-2 max-w-sm text-sm leading-6 secondary-text-color">
-                  Upload a recording, describe what you want to find, and
-                  extract your first set of clips.
-                </p>
-              </div>
-            )}
+                  <p className="mt-2 max-w-sm text-sm leading-6 secondary-text-color">
+                    Upload a recording, describe what you want to find, and
+                    extract your first set of clips.
+                  </p>
+                </div>
+              )}
 
             {/* Uploading */}
             {uploadMutation.isPending && (
@@ -675,95 +714,158 @@ Keep related questions and follow-up answers together in the same clip. Include 
               </div>
             )}
 
-            {/* Processing or retrying */}
-            {!uploadMutation.isPending && isExtracting && (
+            {/* Starting extraction */}
+            {extractionMutation.isPending && (
               <div className="flex h-full flex-col items-center justify-center text-center">
-                <span className="flex size-16 items-center justify-center rounded-2xl bg-[#6a4dff]/10 text-[#6a4dff]">
-                  {retryPending ? (
-                    <RefreshCw size={29} className="animate-spin" />
-                  ) : (
-                    <LoaderCircle size={31} className="animate-spin" />
-                  )}
-                </span>
-
+                <LoaderCircle
+                  size={35}
+                  className="animate-spin text-[#6a4dff]"
+                />
                 <h3 className="mt-5 text-base font-semibold heading-color">
-                  {retryPending
-                    ? "Retrying clip extraction"
-                    : "Finding your best moments"}
+                  Starting clip extraction
                 </h3>
-
-                <p className="mt-2 max-w-sm text-sm leading-6 secondary-text-color">
-                  {retryPending
-                    ? "A processing attempt encountered an issue. The system is automatically retrying your job."
-                    : "AI is analyzing your recording and extracting relevant clips. This may take a few minutes."}
+                <p className="mt-2 text-sm secondary-text-color">
+                  Preparing your recording for AI analysis.
                 </p>
-
-                {video?.processing && (
-                  <p className="mt-4 text-xs secondary-text-color">
-                    Attempt{" "}
-                    {Math.min(
-                      video.processing.attemptsMade + 1,
-                      video.processing.maxAttempts,
-                    )}{" "}
-                    of {video.processing.maxAttempts}
-                  </p>
-                )}
-
-                <div className="mt-6 h-1.5 w-52 overflow-hidden rounded-full bg-[#6a4dff]/10">
-                  <div className="h-full w-1/3 animate-pulse rounded-full bg-[#6a4dff]" />
-                </div>
               </div>
             )}
 
-            {/* Completed with clips */}
-            {isCompleted && clips.length > 0 && (
-              <div className="grid gap-3">
-                {clips.map((clip) => (
+            {/* Processing or retrying */}
+            {!uploadMutation.isPending &&
+              !extractionMutation.isPending &&
+              isExtracting &&
+              readyClips.length === 0 && (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <span className="flex size-16 items-center justify-center rounded-2xl bg-[#6a4dff]/10 text-[#6a4dff]">
+                    {retryPending ? (
+                      <RefreshCw size={29} className="animate-spin" />
+                    ) : (
+                      <LoaderCircle size={31} className="animate-spin" />
+                    )}
+                  </span>
+
+                  <h3 className="mt-5 text-base font-semibold heading-color">
+                    {retryPending
+                      ? "Retrying clip extraction"
+                      : "Finding your best moments"}
+                  </h3>
+
+                  <p className="mt-2 max-w-sm text-sm leading-6 secondary-text-color">
+                    {retryPending
+                      ? "A processing attempt encountered an issue. The system is automatically retrying your job."
+                      : "AI is analyzing your recording and extracting relevant clips. This may take a few minutes."}
+                  </p>
+
+                  {video?.processing && (
+                    <p className="mt-4 text-xs secondary-text-color">
+                      Attempt{" "}
+                      {Math.min(
+                        video.processing.attemptsMade + 1,
+                        video.processing.maxAttempts,
+                      )}{" "}
+                      of {video.processing.maxAttempts}
+                    </p>
+                  )}
+
+                  <div className="mt-6 h-1.5 w-52 overflow-hidden rounded-full bg-[#6a4dff]/10">
+                    <div className="h-full w-1/3 animate-pulse rounded-full bg-[#6a4dff]" />
+                  </div>
+                </div>
+              )}
+
+            {/* Progressive processing indicator */}
+            {!uploadMutation.isPending &&
+              !extractionMutation.isPending &&
+              isExtracting &&
+              readyClips.length === 0 && (
+                <div className="mb-4 flex items-center gap-3 rounded-xl border border-[#6a4dff]/20 bg-[#6a4dff]/[0.04] p-3">
+                  {retryPending ? (
+                    <RefreshCw
+                      size={18}
+                      className="shrink-0 animate-spin text-[#6a4dff]"
+                    />
+                  ) : (
+                    <LoaderCircle
+                      size={18}
+                      className="shrink-0 animate-spin text-[#6a4dff]"
+                    />
+                  )}
+
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold heading-color">
+                      {retryPending
+                        ? "Retrying clip extraction"
+                        : "Finding more clips"}
+                    </p>
+                    <p className="mt-1 text-xs secondary-text-color">
+                      {readyClips.length} ready
+                      {uploadingClips.length > 0 &&
+                        ` · ${uploadingClips.length} uploading`}
+                      {" · "}New clips will appear here automatically.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+            {/* Ready clips */}
+            {readyClips.length > 0 && (
+              <div className="grid gap-4">
+                {readyClips.map((clip) => (
                   <article
                     key={clip.id}
-                    className="flex flex-col justify-between gap-4 rounded-xl border border-color p-4 transition hover:border-[#6a4dff]/40 sm:flex-row sm:items-center"
+                    className="overflow-hidden rounded-xl border border-color p-4 transition hover:border-[#6a4dff]/40"
                   >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#6a4dff]/10 text-[#6a4dff]">
-                        <Film size={19} />
-                      </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#6a4dff]/10 text-[#6a4dff]">
+                          <Film size={19} />
+                        </span>
 
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold heading-color">
-                          {clip.title || `Clip ${clip.clipIndex}`}
-                        </h3>
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-semibold heading-color">
+                            {clip.title || `Clip ${clip.clipIndex}`}
+                          </h3>
 
-                        <p className="mt-1 line-clamp-2 text-xs leading-5 secondary-text-color">
-                          {clip.reason}
-                        </p>
+                          <p className="mt-1 line-clamp-2 text-xs leading-5 secondary-text-color">
+                            {clip.reason}
+                          </p>
 
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] secondary-text-color">
-                          <span>
-                            {formatTimestamp(clip.startTime)} –{" "}
-                            {formatTimestamp(clip.endTime)}
-                          </span>
-                          <span>·</span>
-                          <span>{formatDuration(clip.duration)}</span>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] secondary-text-color">
+                            <span>
+                              {formatTimestamp(clip.startTime)} –{" "}
+                              {formatTimestamp(clip.endTime)}
+                            </span>
+                            <span>·</span>
+                            <span>{formatDuration(clip.duration)}</span>
+                          </div>
                         </div>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => downloadClip(clip)}
+                        aria-label={`Download ${clip.title || `clip ${clip.clipIndex}`}`}
+                        title="Download clip"
+                        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-color text-color transition hover:border-[#6a4dff] hover:bg-[#6a4dff]/5 hover:text-[#6a4dff]"
+                      >
+                        <Download size={17} />
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => downloadClip(clip)}
-                      aria-label={`Download ${clip.title || `clip ${clip.clipIndex}`}`}
-                      title="Download clip"
-                      className="flex size-10 shrink-0 items-center justify-center self-end rounded-lg border border-color text-color transition hover:border-[#6a4dff] hover:bg-[#6a4dff]/5 hover:text-[#6a4dff] sm:self-center"
-                    >
-                      <Download size={17} />
-                    </button>
+                    <video
+                      src={clip.previewUrl!}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      className="mt-4 aspect-video w-full rounded-lg bg-black"
+                    />
                   </article>
                 ))}
               </div>
             )}
 
             {/* Completed without clips */}
-            {isCompleted && clips.length === 0 && (
+            {isCompleted && readyClips.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <CheckCircle2 size={34} className="text-emerald-500" />
                 <h3 className="mt-5 text-base font-semibold heading-color">
@@ -777,7 +879,7 @@ Keep related questions and follow-up answers together in the same clip. Include 
             )}
 
             {/* Final failure */}
-            {isFailed && (
+            {isFailed && readyClips.length === 0 && (
               <div className="flex h-full flex-col items-center justify-center text-center">
                 <AlertCircle size={35} className="text-red-500" />
                 <h3 className="mt-5 text-base font-semibold heading-color">
