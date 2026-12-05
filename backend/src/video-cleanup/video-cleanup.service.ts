@@ -52,8 +52,36 @@ export class VideoCleanupService {
   }
 
   private async deleteVideo(videoId: string, sourceKey: string): Promise<void> {
-    await this.storage.deleteFile(sourceKey);
+    await this.prisma.$transaction(
+      async (tx) => {
+        // Serialize cleanup and new extraction operations for this source.
+        await tx.$queryRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${sourceKey}, 0)
+        )
+      `;
 
+        // Check references only after acquiring the lock.
+        const otherReferences = await tx.video.count({
+          where: {
+            sourceKey,
+            id: {
+              not: videoId,
+            },
+          },
+        });
+
+        // Preserve the source if another video record references it.
+        if (otherReferences === 0) {
+          await this.storage.deleteFile(sourceKey);
+        }
+      },
+      {
+        isolationLevel: 'ReadCommitted',
+      },
+    );
+
+    // Each extraction has its own clip directory.
     await this.storage.deleteFilesByPrefix(`videos/${videoId}/`);
 
     const result = await this.prisma.video.deleteMany({

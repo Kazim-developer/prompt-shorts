@@ -553,12 +553,18 @@ export class VideoProcessingProcessor extends WorkerHost {
           duration: clip.end - clip.start,
         });
 
+        const extractionStartedAt = Date.now();
+
         await this.media.extractClip(
           inputPath,
           clipOutputPath,
           clip.start,
           clip.end,
           cropTimeline,
+        );
+
+        console.log(
+          `Clip ${clipNumber} extraction duration: ${Date.now() - extractionStartedAt}ms`,
         );
 
         console.log(`Clip ${clipNumber} extracted successfully.`);
@@ -624,15 +630,33 @@ export class VideoProcessingProcessor extends WorkerHost {
           });
         });
 
+        const fileReadStartedAt = Date.now();
+
         const clipBuffer = await readFile(clipOutputPath);
+
+        console.log(
+          `Clip ${clipNumber} file read duration: ${Date.now() - fileReadStartedAt}ms`,
+        );
 
         await assertLeaseOwnership();
 
+        const uploadStartedAt = Date.now();
+
         await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
+
+        console.log(
+          `Clip ${clipNumber} R2 upload duration: ${Date.now() - uploadStartedAt}ms`,
+        );
 
         console.log(`Clip ${clipNumber} uploaded to R2:`, clipKey);
 
+        const verificationStartedAt = Date.now();
+
         const uploaded = await this.storage.fileExists(clipKey);
+
+        console.log(
+          `Clip ${clipNumber} R2 verification duration: ${Date.now() - verificationStartedAt}ms`,
+        );
 
         if (!uploaded) {
           throw new Error(`Clip ${clipNumber} upload verification failed.`);

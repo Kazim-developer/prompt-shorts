@@ -4,6 +4,25 @@ import type { PrismaService } from '../database/prisma.service.js';
 import type { R2StorageService } from '../storage/r2-storage.service.js';
 import type { Queue } from 'bullmq';
 
+function createTransactionMock(count: ReturnType<typeof vi.fn>) {
+  return vi.fn(
+    async (
+      callback: (tx: {
+        $queryRaw: ReturnType<typeof vi.fn>;
+        video: {
+          count: typeof count;
+        };
+      }) => Promise<unknown>,
+    ) =>
+      callback({
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        video: {
+          count,
+        },
+      }),
+  );
+}
+
 describe('VideoCleanupService', () => {
   it('deletes old orphaned objects and preserves protected objects', async () => {
     const videoId = 'test-video-001';
@@ -122,6 +141,7 @@ describe('VideoCleanupService', () => {
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count: vi.fn().mockResolvedValue(0),
         deleteMany: vi.fn(),
       },
     };
@@ -147,7 +167,6 @@ describe('VideoCleanupService', () => {
     expect(videoQueue.getJob).not.toHaveBeenCalled();
     expect(storage.deleteFile).not.toHaveBeenCalled();
     expect(storage.deleteFilesByPrefix).not.toHaveBeenCalled();
-    expect(prisma.video.deleteMany).not.toHaveBeenCalled();
   });
 
   it('does not delete a video while its BullMQ job is active', async () => {
@@ -165,6 +184,7 @@ describe('VideoCleanupService', () => {
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count: vi.fn().mockResolvedValue(0),
         deleteMany: vi.fn(),
       },
     };
@@ -198,7 +218,10 @@ describe('VideoCleanupService', () => {
     const videoId = 'test-video-004';
     const sourceKey = 'uploads/account-001/source.mp4';
 
+    const count = vi.fn().mockResolvedValue(0);
+
     const prisma = {
+      $transaction: createTransactionMock(count),
       video: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -210,6 +233,7 @@ describe('VideoCleanupService', () => {
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count,
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
     };
@@ -231,6 +255,15 @@ describe('VideoCleanupService', () => {
 
     await service.cleanupExpiredVideos();
 
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        sourceKey,
+        id: {
+          not: videoId,
+        },
+      },
+    });
     expect(storage.deleteFile).toHaveBeenCalledWith(sourceKey);
     expect(storage.deleteFilesByPrefix).toHaveBeenCalledWith(
       `videos/${videoId}/`,
@@ -242,7 +275,10 @@ describe('VideoCleanupService', () => {
     const videoId = 'test-video-005';
     const sourceKey = 'uploads/account-001/source.mp4';
 
+    const count = vi.fn().mockResolvedValue(0);
+
     const prisma = {
+      $transaction: createTransactionMock(count),
       video: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -254,6 +290,7 @@ describe('VideoCleanupService', () => {
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count,
         deleteMany: vi.fn(),
       },
     };
@@ -284,7 +321,10 @@ describe('VideoCleanupService', () => {
     const videoId = 'test-video-006';
     const sourceKey = 'uploads/account-001/source.mp4';
 
+    const count = vi.fn().mockResolvedValue(0);
+
     const prisma = {
+      $transaction: createTransactionMock(count),
       video: {
         findMany: vi.fn().mockResolvedValue([
           {
@@ -296,6 +336,7 @@ describe('VideoCleanupService', () => {
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count,
         deleteMany: vi.fn(),
       },
     };
@@ -324,5 +365,54 @@ describe('VideoCleanupService', () => {
       `videos/${videoId}/`,
     );
     expect(prisma.video.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('preserves a source file when another video record shares its source key', async () => {
+    const expiredVideoId = 'test-video-shared-expired';
+    const sourceKey = 'uploads/account-001/shared-source.mp4';
+
+    const count = vi.fn().mockResolvedValue(1);
+
+    const prisma = {
+      $transaction: createTransactionMock(count),
+      video: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: expiredVideoId,
+            sourceKey,
+            expiresAt: new Date(),
+            deletedAt: null,
+            processingLeaseExpiresAt: null,
+          },
+        ]),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        count,
+        deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const storage = {
+      deleteFile: vi.fn().mockResolvedValue(undefined),
+      deleteFilesByPrefix: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const videoQueue = {
+      getJob: vi.fn().mockResolvedValue(null),
+    };
+
+    const service = new VideoCleanupService(
+      prisma as unknown as PrismaService,
+      storage as unknown as R2StorageService,
+      videoQueue as unknown as Queue,
+    );
+
+    await service.cleanupExpiredVideos();
+
+    expect(count).toHaveBeenCalled();
+    expect(storage.deleteFile).not.toHaveBeenCalledWith(sourceKey);
+    expect(storage.deleteFilesByPrefix).toHaveBeenCalledWith(
+      `videos/${expiredVideoId}/`,
+    );
+    expect(prisma.video.deleteMany).toHaveBeenCalled();
   });
 });

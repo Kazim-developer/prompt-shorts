@@ -41,6 +41,11 @@ export class VideoProcessingController {
     };
   }
 
+  @Get('current')
+  async getCurrentVideo(@Req() request: AuthenticatedRequest) {
+    return this.videoProcessingService.getCurrentVideo(request.user!.id);
+  }
+
   @Get(':videoId')
   async getVideo(
     @Param('videoId') videoId: string,

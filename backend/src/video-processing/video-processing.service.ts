@@ -79,19 +79,6 @@ export class VideoProcessingService {
         video,
         job,
       };
-    } catch (error) {
-      if (error instanceof BadRequestException) {
-        try {
-          await this.storage.deleteFile(sourceKey);
-        } catch (cleanupError) {
-          console.error(
-            'Failed to delete invalid uploaded video:',
-            cleanupError,
-          );
-        }
-      }
-
-      throw error;
     } finally {
       await rm(workDir, {
         recursive: true,
@@ -122,6 +109,21 @@ export class VideoProcessingService {
       try {
         return await this.prisma.$transaction(
           async (tx) => {
+            // Serialize extraction creation with cleanup for this source.
+            await tx.$queryRaw`
+              SELECT pg_advisory_xact_lock(
+                hashtextextended(${sourceKey}, 0)
+              )
+            `;
+
+            // Recheck storage after acquiring the lock.
+            // Cleanup may have deleted the source while validation was running.
+            if (!(await this.storage.fileExists(sourceKey))) {
+              throw new BadRequestException(
+                'Uploaded video not found in storage',
+              );
+            }
+
             const now = new Date();
 
             const subscription = await tx.subscription.findUnique({
@@ -370,5 +372,29 @@ export class VideoProcessingService {
       key,
       expiresIn: 3600,
     };
+  }
+
+  async getCurrentVideo(accountId: string) {
+    const video = await this.prisma.video.findFirst({
+      where: {
+        accountId,
+        deletedAt: null,
+        expiresAt: {
+          gt: new Date(),
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    if (!video) {
+      return null;
+    }
+
+    return this.getVideoById(video.id, accountId);
   }
 }

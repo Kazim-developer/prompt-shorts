@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,6 +13,8 @@ import {
   Sparkles,
   Upload,
   X,
+  Play,
+  Pause,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +24,7 @@ import {
   checkVideoAllowance,
   createVideoJob,
   createVideoUploadUrl,
+  getCurrentVideo,
   getVideoById,
   type VideoClip,
   type VideoProcessingResult,
@@ -75,10 +78,6 @@ function formatDuration(seconds: number): string {
   }
 
   return `${minutes}:${String(remainingSeconds).padStart(2, "0")}`;
-}
-
-function formatTimestamp(seconds: number): string {
-  return formatDuration(seconds);
 }
 
 function getErrorMessage(error: unknown): string {
@@ -146,6 +145,25 @@ export default function VideoWorkspace() {
   const metadataRequestRef = useRef(0);
   const metadataUrlRef = useRef<string | null>(null);
 
+  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+  const [playingClipId, setPlayingClipId] = useState<string | null>(null);
+
+  const handleClipPlay = async (clipId: string, video: HTMLVideoElement) => {
+    videoRefs.current.forEach((otherVideo, otherClipId) => {
+      if (otherClipId !== clipId) {
+        otherVideo.pause();
+      }
+    });
+
+    setPlayingClipId(clipId);
+
+    try {
+      await video.play();
+    } catch {
+      setPlayingClipId(null);
+    }
+  };
+
   const [file, setFile] = useState<File | null>(null);
   const [durationSeconds, setDurationSeconds] = useState<number | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -158,6 +176,7 @@ export default function VideoWorkspace() {
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<PromptFormValues>({
     defaultValues: {
@@ -393,6 +412,23 @@ export default function VideoWorkspace() {
     });
   });
 
+  const currentVideoQuery = useQuery({
+    queryKey: ["video-processing", "current"],
+    queryFn: getCurrentVideo,
+  });
+
+  useEffect(() => {
+    const currentVideo = currentVideoQuery.data;
+
+    if (!currentVideo) {
+      return;
+    }
+
+    setActiveVideoId(currentVideo.id);
+    setSourceKey(currentVideo.sourceKey);
+    setValue("prompt", currentVideo.prompt);
+  }, [currentVideoQuery.data, setValue]);
+
   return (
     <main className="app-background min-h-full px-4 py-10 sm:px-6 lg:py-14">
       <div className="center-section">
@@ -460,25 +496,29 @@ export default function VideoWorkspace() {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className={`group flex min-h-56 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 py-8 text-center transition ${
-                  file
+                  file || sourceKey
                     ? "border-[#6a4dff]/40 bg-[#6a4dff]/[0.04]"
                     : "border-color hover:border-[#6a4dff]/60 hover:bg-[#6a4dff]/[0.025]"
                 }`}
               >
                 <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-[#6a4dff]/10 text-[#6a4dff] transition group-hover:scale-105">
-                  {file ? <FileVideo size={26} /> : <Upload size={26} />}
+                  {file || sourceKey ? (
+                    <FileVideo size={26} />
+                  ) : (
+                    <Upload size={26} />
+                  )}
                 </span>
 
                 {file ? (
                   <>
                     <span className="max-w-full truncate text-sm font-semibold heading-color">
-                      {file.name}
+                      {file?.name ?? "Previously uploaded recording"}
                     </span>
 
                     <span className="mt-2 text-xs secondary-text-color">
-                      {formatFileSize(file.size)}
-                      {durationSeconds !== null &&
-                        ` · ${formatDuration(durationSeconds)}`}
+                      {file
+                        ? `${formatFileSize(file.size)}${durationSeconds !== null ? ` · ${formatDuration(durationSeconds)}` : ""}`
+                        : "Stored recording · available until expiry"}
                     </span>
 
                     <span className="mt-4 text-xs font-semibold text-[#6a4dff]">
@@ -809,56 +849,73 @@ Keep related questions and follow-up answers together in the same clip. Include 
 
             {/* Ready clips */}
             {readyClips.length > 0 && (
-              <div className="grid gap-4">
+              <div className="grid grid-cols-3 gap-2">
                 {readyClips.map((clip) => (
                   <article
                     key={clip.id}
-                    className="overflow-hidden rounded-xl border border-color p-4 transition hover:border-[#6a4dff]/40"
+                    className="group relative aspect-[9/16] overflow-hidden rounded-xl bg-black"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#6a4dff]/10 text-[#6a4dff]">
-                          <Film size={19} />
-                        </span>
-
-                        <div className="min-w-0">
-                          <h3 className="text-sm font-semibold heading-color">
-                            {clip.title || `Clip ${clip.clipIndex}`}
-                          </h3>
-
-                          <p className="mt-1 line-clamp-2 text-xs leading-5 secondary-text-color">
-                            {clip.reason}
-                          </p>
-
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] secondary-text-color">
-                            <span>
-                              {formatTimestamp(clip.startTime)} –{" "}
-                              {formatTimestamp(clip.endTime)}
-                            </span>
-                            <span>·</span>
-                            <span>{formatDuration(clip.duration)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => downloadClip(clip)}
-                        aria-label={`Download ${clip.title || `clip ${clip.clipIndex}`}`}
-                        title="Download clip"
-                        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-color text-color transition hover:border-[#6a4dff] hover:bg-[#6a4dff]/5 hover:text-[#6a4dff]"
-                      >
-                        <Download size={17} />
-                      </button>
-                    </div>
-
                     <video
+                      ref={(element) => {
+                        if (element) {
+                          videoRefs.current.set(clip.id, element);
+                        } else {
+                          videoRefs.current.delete(clip.id);
+                        }
+                      }}
                       src={clip.previewUrl!}
-                      controls
-                      preload="metadata"
                       playsInline
-                      className="mt-4 aspect-video w-full rounded-lg bg-black"
+                      preload="metadata"
+                      controls={false}
+                      onPlay={() => setPlayingClipId(clip.id)}
+                      onPause={() => {
+                        setPlayingClipId((current) =>
+                          current === clip.id ? null : current,
+                        );
+                      }}
+                      onEnded={() => {
+                        setPlayingClipId((current) =>
+                          current === clip.id ? null : current,
+                        );
+                      }}
+                      className="h-full w-full object-cover"
                     />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const video = videoRefs.current.get(clip.id);
+                        if (!video) return;
+
+                        if (video.paused) {
+                          void handleClipPlay(clip.id, video);
+                        } else {
+                          video.pause();
+                        }
+                      }}
+                      aria-label={
+                        playingClipId === clip.id ? "Pause clip" : "Play clip"
+                      }
+                      className="absolute inset-0 flex items-center justify-center bg-black/10 text-white transition hover:bg-black/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6a4dff]"
+                    >
+                      <span className="flex size-12 items-center justify-center rounded-full bg-black/60 shadow-lg backdrop-blur-sm">
+                        {playingClipId === clip.id ? (
+                          <Pause size={22} fill="white" />
+                        ) : (
+                          <Play size={22} fill="white" className="ml-1" />
+                        )}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => downloadClip(clip)}
+                      aria-label={`Download clip ${clip.clipIndex}`}
+                      title="Download clip"
+                      className="absolute right-2 top-2 z-10 flex size-8 items-center justify-center rounded-lg bg-black/60 text-white opacity-0 transition hover:bg-black/80 group-hover:opacity-100 focus:opacity-100"
+                    >
+                      <Download size={16} />
+                    </button>
                   </article>
                 ))}
               </div>

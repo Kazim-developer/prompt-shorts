@@ -71,6 +71,8 @@ export type VideoProcessingResult = {
     attemptsMade: number;
     maxAttempts: number;
   } | null;
+  sourceKey: string;
+  prompt: string;
 };
 
 export const checkVideoAllowance = (data: CheckAllowanceRequest) =>
@@ -93,3 +95,6 @@ export const createVideoJob = (data: CreateVideoJobRequest) =>
 
 export const getVideoById = (videoId: string) =>
   getData<VideoProcessingResult>(`video-processing/${videoId}`);
+
+export const getCurrentVideo = () =>
+  getData<VideoProcessingResult | null>("video-processing/current");

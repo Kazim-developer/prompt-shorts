@@ -32,6 +32,95 @@ export interface VideoMetadata {
 
 @Injectable()
 export class MediaService {
+  private readonly vaapiChecks = new Map<string, Promise<boolean>>();
+
+  private async isVaapiAvailable(device: string): Promise<boolean> {
+    let check = this.vaapiChecks.get(device);
+
+    if (!check) {
+      check = execFileAsync(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-v',
+          'error',
+          '-init_hw_device',
+          `vaapi=va:${device}`,
+          '-filter_hw_device',
+          'va',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=black:s=64x64:d=0.1',
+          '-frames:v',
+          '1',
+          '-vf',
+          'format=nv12,hwupload',
+          '-c:v',
+          'h264_vaapi',
+          '-rc_mode',
+          'CQP',
+          '-qp',
+          '26',
+          '-f',
+          'null',
+          '-',
+        ],
+        {
+          timeout: 15000,
+          maxBuffer: 10 * 1024 * 1024,
+        },
+      )
+        .then(() => true)
+        .catch(() => false);
+
+      this.vaapiChecks.set(device, check);
+    }
+
+    return check;
+  }
+
+  private async getVideoEncoder(): Promise<{
+    type: 'vaapi' | 'cpu';
+    device?: string;
+    allowFallback: boolean;
+  }> {
+    const mode = (process.env.FFMPEG_HW_ACCELERATION ?? 'auto')
+      .trim()
+      .toLowerCase();
+
+    if (!['auto', 'vaapi', 'cpu'].includes(mode)) {
+      throw new Error(
+        `Invalid FFMPEG_HW_ACCELERATION value: ${mode}. Use auto, vaapi, or cpu.`,
+      );
+    }
+
+    if (mode === 'cpu') {
+      return { type: 'cpu', allowFallback: false };
+    }
+
+    const device =
+      process.env.FFMPEG_VAAPI_DEVICE ?? '/dev/dri/renderD128';
+
+    const available = await this.isVaapiAvailable(device);
+
+    if (available) {
+      return {
+        type: 'vaapi',
+        device,
+        allowFallback: mode === 'auto',
+      };
+    }
+
+    if (mode === 'vaapi') {
+      throw new Error(
+        `VAAPI was explicitly requested but is unavailable on ${device}.`,
+      );
+    }
+
+    return { type: 'cpu', allowFallback: false };
+  }
+
   async getVideoMetadata(filePath: string): Promise<VideoMetadata> {
     const { stdout } = await execFileAsync('ffprobe', [
       '-v',
@@ -298,45 +387,84 @@ export class MediaService {
         : 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1';
 
     try {
-      await execFileAsync(
-        'ffmpeg',
-        [
-          '-nostdin',
-          '-y',
-          '-v',
-          'error',
-          '-ss',
-          String(startSeconds),
-          '-i',
-          inputPath,
-          '-t',
-          String(duration),
-          '-map',
-          '0:v:0',
-          '-map',
-          '0:a?',
-          '-vf',
-          videoFilter,
-          '-c:v',
-          'libx264',
-          '-preset',
-          'veryfast',
-          '-crf',
-          '23',
-          '-pix_fmt',
-          'yuv420p',
-          '-c:a',
-          'aac',
-          '-b:a',
-          '128k',
-          '-movflags',
-          '+faststart',
-          outputPath,
-        ],
-        {
+      const encoder = await this.getVideoEncoder();
+
+      const commonArgs = [
+        '-nostdin',
+        '-y',
+        '-v',
+        'error',
+        '-ss',
+        String(startSeconds),
+        '-i',
+        inputPath,
+        '-t',
+        String(duration),
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a?',
+      ];
+
+      const outputArgs = [
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ];
+
+      const cpuArgs = [
+        ...commonArgs,
+        '-vf',
+        videoFilter,
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '23',
+        '-pix_fmt',
+        'yuv420p',
+        ...outputArgs,
+      ];
+
+      const vaapiArgs = [
+        '-init_hw_device',
+        `vaapi=va:${encoder.device}`,
+        '-filter_hw_device',
+        'va',
+        ...commonArgs,
+        '-vf',
+        `${videoFilter},format=nv12,hwupload`,
+        '-c:v',
+        'h264_vaapi',
+        '-rc_mode',
+        'CQP',
+        '-qp',
+        '26',
+        ...outputArgs,
+      ];
+
+      try {
+        await execFileAsync(
+          'ffmpeg',
+          encoder.type === 'vaapi' ? vaapiArgs : cpuArgs,
+          {
+            maxBuffer: 10 * 1024 * 1024,
+          },
+        );
+      } catch (error) {
+        if (encoder.type !== 'vaapi' || !encoder.allowFallback) {
+          throw error;
+        }
+
+        await execFileAsync('ffmpeg', cpuArgs, {
           maxBuffer: 10 * 1024 * 1024,
-        },
-      );
+        });
+      }
     } finally {
       if (cropCommandsPath) {
         await writeFile(

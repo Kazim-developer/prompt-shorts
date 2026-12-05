@@ -165,6 +165,19 @@ export default function Pricing() {
           {plans.map((plan) => {
             const isCurrentPlan = currentPlanCode === plan.code;
 
+            const consumedSeconds =
+              accountSubscription?.usage.consumedSeconds ?? 0;
+            const remainingSeconds =
+              accountSubscription?.usage.remainingSeconds ?? 0;
+
+            const usagePercentage =
+              plan.monthlyProcessingSeconds > 0
+                ? Math.min(
+                    (consumedSeconds / plan.monthlyProcessingSeconds) * 100,
+                    100,
+                  )
+                : 0;
+
             const canPurchase =
               isAuthenticated &&
               currentPlanCode === "FREE" &&
@@ -226,6 +239,43 @@ export default function Pricing() {
                 <div className="mt-auto pt-8">
                   {isCurrentPlan ? (
                     <div className="space-y-4">
+                      <div className="border-color rounded-xl border p-4">
+                        <div className="mb-3 flex items-center justify-between">
+                          <p className="heading-color text-sm font-semibold">
+                            Monthly usage
+                          </p>
+
+                          <p className="secondary-text-color text-xs">
+                            {usagePercentage.toFixed(0)}% used
+                          </p>
+                        </div>
+
+                        <div className="mb-3 flex items-center justify-between text-sm">
+                          <div>
+                            <p className="heading-color font-semibold">
+                              {(consumedSeconds / 60).toFixed(1)} min
+                            </p>
+                            <p className="secondary-text-color text-xs">Used</p>
+                          </div>
+
+                          <div className="text-right">
+                            <p className="heading-color font-semibold">
+                              {(remainingSeconds / 60).toFixed(1)} min
+                            </p>
+                            <p className="secondary-text-color text-xs">
+                              Remaining
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                          <div
+                            className="h-full rounded-full bg-primary transition-all duration-500"
+                            style={{ width: `${usagePercentage}%` }}
+                          />
+                        </div>
+                      </div>
+
                       {canCancel && (
                         <button
                           type="button"
