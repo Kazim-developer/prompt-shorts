@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
 import { logoutUser } from "@/features/auth/api/logout";
+import { hasErrors } from "@/lib/utils/hasErrors.util";
 
 export default function Logout() {
   const router = useRouter();
@@ -19,16 +20,26 @@ export default function Logout() {
 
       toast.success("Logged out successfully.");
 
-      router.replace("/login");
+      router.replace("/");
       router.refresh();
     },
 
     onError: (error: unknown) => {
-      toast.error(
-        error instanceof Error
+      if (hasErrors(error)) {
+        const messages = Array.isArray(error.message)
           ? error.message
-          : "Unable to log out. Please try again.",
-      );
+          : [error.message];
+
+        messages.forEach((message) => {
+          toast.error(message);
+        });
+      } else {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Unable to log out. Please try again.",
+        );
+      }
     },
   });
 

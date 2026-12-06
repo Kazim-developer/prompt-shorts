@@ -19,7 +19,7 @@ enum AccountRole {
 
 model Account {
   id              String    @id @default(uuid())
-  email           String
+  email String @unique
   role AccountRole @default(USER)
   name            String?
   emailVerifiedAt DateTime?
@@ -49,7 +49,6 @@ model Account {
   supportTicketReplies SupportTicketReply[]
 
   @@unique([provider, providerAccountId])
-  @@index([email])
 }
 
 model Session {

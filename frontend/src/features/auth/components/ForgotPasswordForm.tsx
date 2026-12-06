@@ -46,21 +46,19 @@ export default function ForgotPasswordForm() {
 
     onError: (error: unknown) => {
       if (hasErrors(error)) {
-        error.message.forEach((message) => {
+        const messages = Array.isArray(error.message)
+          ? error.message
+          : [error.message];
+
+        messages.forEach((message) => {
           toast.error(message);
         });
       } else {
-        const message =
-          typeof error === "object" &&
-          error !== null &&
-          "message" in error &&
-          typeof error.message === "string"
+        toast.error(
+          error instanceof Error
             ? error.message
-            : error instanceof Error
-              ? error.message
-              : "Something went wrong. Please try again.";
-
-        toast.error(message);
+            : "Something went wrong. Please try again.",
+        );
       }
     },
   });
@@ -75,7 +73,7 @@ export default function ForgotPasswordForm() {
   });
 
   return (
-    <section className="forget-password-form w-[50%] min-w-[300px] max-w-[400px] rounded-xl border p-5">
+    <section className="forget-password-form w-[50%] min-w-[300px] max-w-[400px] rounded-xl border p-5 m-5">
       <h1 className="mb-6 text-center text-2xl font-medium">
         Get Reset Password Link
       </h1>

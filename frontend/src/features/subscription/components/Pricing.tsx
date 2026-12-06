@@ -2,18 +2,14 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-
 import { useAuth } from "@/hooks/useAuth";
 
 import {
   useMySubscription,
   useSubscriptionPlans,
 } from "../hooks/useSubscription";
-
 import { useSubscriptionActions } from "../hooks/useSubscriptionActions";
-
 import CancelSubscriptionModal from "./CancelSubscriptionModal";
-
 import type { SubscriptionPlan } from "../types/subscription.type";
 
 function getErrorMessage(error: unknown): string | null {
@@ -82,6 +78,7 @@ export default function Pricing() {
     cancelError,
     cancelData,
     resetCancel,
+    checkoutPlanCode,
   } = useSubscriptionActions();
 
   const currentPlanCode = accountSubscription?.plan.code;
@@ -324,7 +321,9 @@ export default function Pricing() {
                       onClick={() => checkout(plan.code as "STARTER" | "PRO")}
                       className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      {isCheckingOut ? "Redirecting..." : "Get started"}
+                      {isCheckingOut && checkoutPlanCode === plan.code
+                        ? "Redirecting..."
+                        : "Get started"}
                     </button>
                   ) : canUpgrade ? (
                     <button

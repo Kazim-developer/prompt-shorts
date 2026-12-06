@@ -32,14 +32,20 @@ export default function CheckoutPage() {
       }
 
       try {
+        console.log("[Checkout] Initializing Paddle...");
+
         const paddle = await initializePaddle({
           token,
           environment: "sandbox",
         });
 
+        console.log("[Checkout] Paddle initialized:", Boolean(paddle));
+
         if (!paddle) {
           throw new Error("Paddle initialization returned no instance.");
         }
+
+        console.log("[Checkout] Opening transaction:", transactionId);
 
         paddle.Checkout.open({
           transactionId,
@@ -49,6 +55,18 @@ export default function CheckoutPage() {
         setError("Unable to initialize checkout. Please try again.");
       }
     }
+
+    console.log("[Checkout] Initialization started");
+
+    const transactionId = new URLSearchParams(window.location.search).get(
+      "_ptxn",
+    );
+
+    console.log("[Checkout] Transaction ID:", transactionId);
+
+    const token = process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
+
+    console.log("[Checkout] Client token available:", Boolean(token));
 
     void initializeCheckout();
   }, []);

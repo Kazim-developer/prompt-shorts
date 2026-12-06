@@ -40,6 +40,7 @@ export function useSubscriptionActions() {
   return {
     checkout: checkoutMutation.mutate,
     isCheckingOut: checkoutMutation.isPending,
+    checkoutPlanCode: checkoutMutation.variables ?? null,
     checkoutError: checkoutMutation.error,
 
     upgrade: upgradeMutation.mutate,

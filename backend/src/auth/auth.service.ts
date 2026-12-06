@@ -29,10 +29,7 @@ export class AuthService {
     const email = dto.email.trim().toLowerCase();
 
     const existingAccount = await this.prisma.account.findFirst({
-      where: {
-        provider: AuthProvider.CREDENTIALS,
-        providerAccountId: email,
-      },
+      where: { email },
     });
 
     if (existingAccount) {
@@ -427,6 +424,38 @@ export class AuthService {
       );
     }
 
+    const email = googleUser.email.trim().toLowerCase();
+
+    // Find an existing account using this Google identity.
+    const existingGoogleAccount = await this.prisma.account.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: AuthProvider.GOOGLE,
+          providerAccountId: googleUser.providerAccountId,
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    // Reject if another PromptShorts account already owns this email.
+    const existingEmailAccount = await this.prisma.account.findFirst({
+      where: { email },
+      select: {
+        id: true,
+      },
+    });
+
+    if (
+      existingEmailAccount &&
+      existingEmailAccount.id !== existingGoogleAccount?.id
+    ) {
+      throw new ConflictException(
+        'An account with this email already exists. Please use your original sign-in method.',
+      );
+    }
+
     const account = await this.prisma.account.upsert({
       where: {
         provider_providerAccountId: {
@@ -437,14 +466,14 @@ export class AuthService {
       create: {
         provider: AuthProvider.GOOGLE,
         providerAccountId: googleUser.providerAccountId,
-        email: googleUser.email,
+        email,
         name: googleUser.name,
         emailVerifiedAt: new Date(),
         accessToken: googleUser.accessToken,
         refreshToken: googleUser.refreshToken,
       },
       update: {
-        email: googleUser.email,
+        email,
         name: googleUser.name,
         emailVerifiedAt: new Date(),
         accessToken: googleUser.accessToken,

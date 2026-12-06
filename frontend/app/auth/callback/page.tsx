@@ -18,7 +18,7 @@ export default function AuthCallbackPage() {
 
         queryClient.setQueryData(["auth", "me"], account);
 
-        router.replace("/upload");
+        router.replace("/");
       } catch {
         router.replace("/login?error=google_auth_failed");
       }

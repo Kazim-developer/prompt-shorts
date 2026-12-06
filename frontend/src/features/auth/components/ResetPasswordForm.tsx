@@ -75,7 +75,11 @@ export default function ResetPasswordForm({ token }: { token: string }) {
 
     onError: (error: unknown) => {
       if (hasErrors(error)) {
-        error.message.forEach((message) => {
+        const messages = Array.isArray(error.message)
+          ? error.message
+          : [error.message];
+
+        messages.forEach((message) => {
           toast.error(message);
         });
       } else {
@@ -109,7 +113,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
 
   if (isResetInfoError || !resetInfo) {
     return (
-      <section className="reset-password-form w-[50%] min-w-[300px] max-w-[400px] rounded-xl border p-5">
+      <section className="reset-password-form w-[50%] min-w-[300px] max-w-[400px] rounded-xl border p-5 m-5">
         <h1 className="mb-6 text-center text-2xl font-medium">
           Invalid or Expired Link
         </h1>

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job, DelayedError } from 'bullmq';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -48,6 +49,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly deepgram: DeepgramService,
     private readonly subscriptionService: SubscriptionService,
+    private readonly logger = new Logger(VideoProcessingProcessor.name),
   ) {
     super();
   }
@@ -60,11 +62,13 @@ export class VideoProcessingProcessor extends WorkerHost {
     }>,
     token?: string,
   ): Promise<void> {
-    console.log(`Processing video: ${job.data.videoId}`);
-    console.log(`Job ID: ${job.id}`);
-
-    console.log('Attempt:', job.attemptsMade + 1);
-    console.log('Maximum attempts:', job.opts.attempts);
+    this.logger.log({
+      message: 'Video processing started',
+      videoId: job.data.videoId,
+      jobId: job.id,
+      attempt: job.attemptsMade + 1,
+      maxAttempts: job.opts.attempts,
+    });
 
     const processingToken = randomUUID();
     let checkpoint: VideoProcessingCheckpoint = {};
@@ -74,8 +78,6 @@ export class VideoProcessingProcessor extends WorkerHost {
     const inputPath = join(workDir, 'source-video.mp4');
 
     const audioPath = join(workDir, 'audio.mp3');
-
-    console.log('Audio file being transcribed:', audioPath);
 
     let leaseLost = false;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -92,17 +94,26 @@ export class VideoProcessingProcessor extends WorkerHost {
       });
 
       if (!video) {
-        console.log(`Video no longer exists. Skipping: ${job.data.videoId}`);
+        this.logger.warn({
+          message: 'Video no longer exists. Skipping processing.',
+          videoId: job.data.videoId,
+        });
         return;
       }
 
       if (video.deletedAt) {
-        console.log(`Video already deleted. Skipping: ${video.id}`);
+        this.logger.warn({
+          message: 'Video already deleted. Skipping processing.',
+          videoId: video.id,
+        });
         return;
       }
 
       if (video.status === 'COMPLETED') {
-        console.log(`Video already completed. Skipping: ${video.id}`);
+        this.logger.log({
+          message: 'Video already completed. Skipping processing.',
+          videoId: video.id,
+        });
         return;
       }
 
@@ -115,7 +126,11 @@ export class VideoProcessingProcessor extends WorkerHost {
           video.processingCheckpoint as unknown as VideoProcessingCheckpoint;
       }
 
-      console.log('Existing processing checkpoint:', Object.keys(checkpoint));
+      this.logger.log({
+        message: 'Processing checkpoint loaded.',
+        videoId: job.data.videoId,
+        checkpointSections: Object.keys(checkpoint),
+      });
 
       const now = new Date();
 
@@ -152,14 +167,19 @@ export class VideoProcessingProcessor extends WorkerHost {
         });
 
         if (!latestVideo || latestVideo.deletedAt) {
-          console.log(
-            `Video no longer exists or was deleted. Skipping: ${job.data.videoId}`,
-          );
+          this.logger.warn({
+            message:
+              'Video no longer exists or was deleted. Skipping processing.',
+            videoId: job.data.videoId,
+          });
           return;
         }
 
         if (latestVideo.status === 'COMPLETED') {
-          console.log(`Video already completed. Skipping: ${job.data.videoId}`);
+          this.logger.log({
+            message: 'Video already completed. Skipping processing.',
+            videoId: job.data.videoId,
+          });
           return;
         }
 
@@ -174,9 +194,11 @@ export class VideoProcessingProcessor extends WorkerHost {
             throw new Error('BullMQ lock token is unavailable.');
           }
 
-          console.log(
-            `Another worker owns this video. Delaying job: ${job.data.videoId}`,
-          );
+          this.logger.warn({
+            message: 'Another worker owns this video. Delaying job.',
+            videoId: job.data.videoId,
+            jobId: job.id,
+          });
 
           await job.moveToDelayed(Date.now() + 30_000, token);
 
@@ -215,14 +237,20 @@ export class VideoProcessingProcessor extends WorkerHost {
 
             if (renewal.count === 0) {
               leaseLost = true;
-              console.error(`Processing lease lost: ${job.data.videoId}`);
+              this.logger.error({
+                message: 'Processing lease lost.',
+                videoId: job.data.videoId,
+                jobId: job.id,
+              });
               clearInterval(heartbeat);
             }
           } catch (error) {
-            console.error(
-              `Temporary heartbeat renewal failure for video ${job.data.videoId}:`,
-              error,
-            );
+            this.logger.warn({
+              message: 'Temporary heartbeat renewal failure.',
+              videoId: job.data.videoId,
+              jobId: job.id,
+              error: error instanceof Error ? error.message : String(error),
+            });
           } finally {
             heartbeatInProgress = false;
           }
@@ -263,28 +291,41 @@ export class VideoProcessingProcessor extends WorkerHost {
       // 1. Download source video from R2
       await this.storage.downloadFile(job.data.sourceKey, inputPath);
 
-      console.log('Source video downloaded successfully.');
+      this.logger.log({
+        message: 'Source video downloaded successfully.',
+        videoId: job.data.videoId,
+      });
 
       // 2. Inspect source video
       const sourceMetadata = await this.media.getVideoMetadata(inputPath);
 
-      console.log('Source video metadata:', sourceMetadata);
+      this.logger.log({
+        message: 'Source video metadata inspected.',
+        videoId: job.data.videoId,
+        durationSeconds: sourceMetadata.durationSeconds,
+      });
 
       let words: TranscriptionWord[];
 
       if (checkpoint.transcription) {
-        console.log('Restoring transcription from database checkpoint.');
+        this.logger.log({
+          message: 'Restoring transcription from database checkpoint.',
+          videoId: job.data.videoId,
+          wordCount: checkpoint.transcription.words.length,
+        });
 
         words = checkpoint.transcription.words;
-
-        console.log(`Restored ${words.length} transcription words.`);
       } else {
-        console.log(
-          'No transcription checkpoint found. Starting transcription.',
-        );
+        this.logger.log({
+          message: 'No transcription checkpoint found. Starting transcription.',
+          videoId: job.data.videoId,
+        });
 
         await this.media.extractAudio(inputPath, audioPath);
-        console.log('Audio extracted successfully.');
+        this.logger.log({
+          message: 'Audio extracted successfully.',
+          videoId: job.data.videoId,
+        });
 
         const deepgramTranscription =
           await this.deepgram.transcribeAudio(audioPath);
@@ -358,7 +399,11 @@ export class VideoProcessingProcessor extends WorkerHost {
           );
         }
 
-        console.log('Transcription checkpoint saved successfully.');
+        this.logger.log({
+          message: 'Transcription checkpoint saved successfully.',
+          videoId: job.data.videoId,
+          wordCount: words.length,
+        });
       }
 
       await writeFile(
@@ -369,15 +414,18 @@ export class VideoProcessingProcessor extends WorkerHost {
       let selection;
 
       if (checkpoint.clipSelection) {
-        console.log('Restoring clip selection from database checkpoint.');
+        this.logger.log({
+          message: 'Restoring clip selection from database checkpoint.',
+          videoId: job.data.videoId,
+          clipCount: checkpoint.clipSelection.clips.length,
+        });
 
         selection = checkpoint.clipSelection;
-
-        console.log(`Restored ${selection.clips.length} selected clips.`);
       } else {
-        console.log(
-          'No clip selection checkpoint found. Starting AI selection.',
-        );
+        this.logger.log({
+          message: 'No clip selection checkpoint found. Starting AI selection.',
+          videoId: job.data.videoId,
+        });
 
         selection = await this.clipSelection.selectClips(
           job.data.prompt,
@@ -410,16 +458,26 @@ export class VideoProcessingProcessor extends WorkerHost {
           );
         }
 
-        console.log('Clip selection checkpoint saved successfully.');
+        this.logger.log({
+          message: 'Clip selection checkpoint saved successfully.',
+          videoId: job.data.videoId,
+          clipCount: selection.clips.length,
+        });
       }
 
-      console.log('AI clip selection completed.');
-      console.log('Selected clips:', selection.clips);
+      this.logger.log({
+        message: 'AI clip selection completed.',
+        videoId: job.data.videoId,
+        clipCount: selection.clips.length,
+      });
 
       // 3. Extract and upload AI-selected clips
 
       if (selection.clips.length === 0) {
-        console.log('No suitable clips were found by AI.');
+        this.logger.warn({
+          message: 'No suitable clips were found by AI.',
+          videoId: job.data.videoId,
+        });
 
         await assertLeaseOwnership();
 
@@ -457,13 +515,18 @@ export class VideoProcessingProcessor extends WorkerHost {
       >;
 
       if (checkpoint.cropTimeline) {
-        console.log('Restoring crop timeline from database checkpoint.');
+        this.logger.log({
+          message: 'Restoring crop timeline from database checkpoint.',
+          videoId: job.data.videoId,
+        });
 
         cropTimeline = checkpoint.cropTimeline;
       } else {
-        console.log(
-          'No crop timeline checkpoint found. Generating crop timeline.',
-        );
+        this.logger.log({
+          message:
+            'No crop timeline checkpoint found. Generating crop timeline.',
+          videoId: job.data.videoId,
+        });
 
         cropTimeline = await this.media.generateCropTimeline(
           inputPath,
@@ -494,10 +557,16 @@ export class VideoProcessingProcessor extends WorkerHost {
           );
         }
 
-        console.log('Crop timeline checkpoint saved successfully.');
+        this.logger.log({
+          message: 'Crop timeline checkpoint saved successfully.',
+          videoId: job.data.videoId,
+        });
       }
 
-      console.log('Dynamic crop timeline ready.');
+      this.logger.log({
+        message: 'Dynamic crop timeline ready.',
+        videoId: job.data.videoId,
+      });
 
       const existingClips = await this.prisma.clip.findMany({
         where: {
@@ -534,9 +603,11 @@ export class VideoProcessingProcessor extends WorkerHost {
           );
 
           if (uploaded && existingClip.status === 'READY') {
-            console.log(
-              `Clip ${clipNumber} already exists in R2 and matches the selection. Skipping.`,
-            );
+            this.logger.log({
+              message: 'Existing clip verified in R2. Skipping extraction.',
+              videoId: job.data.videoId,
+              clipNumber,
+            });
 
             continue;
           }
@@ -547,10 +618,13 @@ export class VideoProcessingProcessor extends WorkerHost {
           `clip-${String(clipNumber).padStart(3, '0')}.mp4`,
         );
 
-        console.log(`Extracting clip ${clipNumber}:`, {
-          start: clip.start,
-          end: clip.end,
-          duration: clip.end - clip.start,
+        this.logger.log({
+          message: 'Clip extraction started.',
+          videoId: job.data.videoId,
+          clipNumber,
+          startSeconds: clip.start,
+          endSeconds: clip.end,
+          durationSeconds: clip.end - clip.start,
         });
 
         const extractionStartedAt = Date.now();
@@ -563,15 +637,21 @@ export class VideoProcessingProcessor extends WorkerHost {
           cropTimeline,
         );
 
-        console.log(
-          `Clip ${clipNumber} extraction duration: ${Date.now() - extractionStartedAt}ms`,
-        );
-
-        console.log(`Clip ${clipNumber} extracted successfully.`);
+        this.logger.log({
+          message: 'Clip extraction completed.',
+          videoId: job.data.videoId,
+          clipNumber,
+          durationMs: Date.now() - extractionStartedAt,
+        });
 
         const clipMetadata = await this.media.getVideoMetadata(clipOutputPath);
 
-        console.log(`Clip ${clipNumber} metadata:`, clipMetadata);
+        this.logger.log({
+          message: 'Clip metadata inspected.',
+          videoId: job.data.videoId,
+          clipNumber,
+          durationSeconds: clipMetadata.durationSeconds,
+        });
 
         await assertLeaseOwnership();
 
@@ -634,9 +714,12 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         const clipBuffer = await readFile(clipOutputPath);
 
-        console.log(
-          `Clip ${clipNumber} file read duration: ${Date.now() - fileReadStartedAt}ms`,
-        );
+        this.logger.log({
+          message: 'Clip file read completed.',
+          videoId: job.data.videoId,
+          clipNumber,
+          durationMs: Date.now() - fileReadStartedAt,
+        });
 
         await assertLeaseOwnership();
 
@@ -644,25 +727,39 @@ export class VideoProcessingProcessor extends WorkerHost {
 
         await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
 
-        console.log(
-          `Clip ${clipNumber} R2 upload duration: ${Date.now() - uploadStartedAt}ms`,
-        );
+        this.logger.log({
+          message: 'Clip R2 upload completed.',
+          videoId: job.data.videoId,
+          clipNumber,
+          durationMs: Date.now() - uploadStartedAt,
+        });
 
-        console.log(`Clip ${clipNumber} uploaded to R2:`, clipKey);
+        this.logger.log({
+          message: 'Clip uploaded to R2.',
+          videoId: job.data.videoId,
+          clipNumber,
+        });
 
         const verificationStartedAt = Date.now();
 
         const uploaded = await this.storage.fileExists(clipKey);
 
-        console.log(
-          `Clip ${clipNumber} R2 verification duration: ${Date.now() - verificationStartedAt}ms`,
-        );
+        this.logger.log({
+          message: 'Clip R2 verification completed.',
+          videoId: job.data.videoId,
+          clipNumber,
+          durationMs: Date.now() - verificationStartedAt,
+        });
 
         if (!uploaded) {
           throw new Error(`Clip ${clipNumber} upload verification failed.`);
         }
 
-        console.log(`Clip ${clipNumber} upload verified successfully.`);
+        this.logger.log({
+          message: 'Clip upload verified successfully.',
+          videoId: job.data.videoId,
+          clipNumber,
+        });
 
         // Mark the clip READY only after R2 verification.
         await this.prisma.$transaction(async (tx) => {
@@ -702,7 +799,11 @@ export class VideoProcessingProcessor extends WorkerHost {
           });
         });
 
-        console.log(`Clip ${clipNumber} is now READY.`);
+        this.logger.log({
+          message: 'Clip marked as READY.',
+          videoId: job.data.videoId,
+          clipNumber,
+        });
       }
 
       await assertLeaseOwnership();
@@ -733,17 +834,23 @@ export class VideoProcessingProcessor extends WorkerHost {
         );
       }
 
-      console.log(`Finished processing video: ${job.data.videoId}`);
+      this.logger.log({
+        message: 'Video processing completed.',
+        videoId: job.data.videoId,
+        jobId: job.id,
+        clipCount: selection.clips.length,
+      });
     } catch (error) {
       if (error instanceof DelayedError) {
         throw error;
       }
 
-      console.error('Video processing failed:', {
+      this.logger.error({
+        message: 'Video processing failed.',
         videoId: job.data.videoId,
         jobId: job.id,
         attempt: job.attemptsMade + 1,
-        error,
+        error: error instanceof Error ? error.message : String(error),
       });
 
       const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
@@ -771,7 +878,8 @@ export class VideoProcessingProcessor extends WorkerHost {
             job.data.videoId,
           );
         } catch (refundError) {
-          console.error('Failed to refund processing allowance:', {
+          this.logger.error({
+            message: 'Failed to refund processing allowance.',
             videoId: job.data.videoId,
             error:
               refundError instanceof Error
@@ -797,7 +905,10 @@ export class VideoProcessingProcessor extends WorkerHost {
         force: true,
       });
 
-      console.log('Temporary files cleaned up.');
+      this.logger.log({
+        message: 'Temporary files cleaned up.',
+        videoId: job.data.videoId,
+      });
     }
   }
 }

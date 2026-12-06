@@ -65,16 +65,13 @@ export default function LoginForm() {
 
     onError: (error: unknown) => {
       if (hasErrors(error)) {
-        error.message.forEach((message) => {
+        const messages = Array.isArray(error.message)
+          ? error.message
+          : [error.message];
+
+        messages.forEach((message) => {
           toast.error(message);
         });
-      } else if (
-        typeof error === "object" &&
-        error !== null &&
-        "message" in error &&
-        typeof error.message === "string"
-      ) {
-        toast.error(error.message);
       } else {
         toast.error("Something went wrong. Please try again.");
       }
@@ -88,7 +85,7 @@ export default function LoginForm() {
   };
 
   return (
-    <section className="login-form w-[80%] min-w-[300px] max-w-[500px] rounded-xl border p-5 shadow-md">
+    <section className="login-form w-[80%] min-w-[300px] max-w-[500px] rounded-xl border p-5 m-5 shadow-md">
       <h1 className="mb-6 text-center text-2xl font-medium">
         Login with your account
       </h1>

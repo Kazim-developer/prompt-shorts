@@ -55,15 +55,15 @@ export default function SignupForm() {
 
     onError: (error: unknown) => {
       if (hasErrors(error)) {
-        error.message.forEach((message) => {
+        const messages = Array.isArray(error.message)
+          ? error.message
+          : [error.message];
+
+        messages.forEach((message) => {
           toast.error(message);
         });
       } else {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : "Something went wrong. Please try again.",
-        );
+        toast.error("Something went wrong. Please try again.");
       }
     },
   });
@@ -75,7 +75,7 @@ export default function SignupForm() {
   };
 
   return (
-    <section className="signup-form w-[80%] min-w-[300px] max-w-[500px] rounded-lg border p-5 shadow-md">
+    <section className="signup-form w-[80%] min-w-[300px] max-w-[500px] rounded-lg border p-5 m-5 shadow-md">
       <h1 className="mb-6 text-center text-2xl font-medium">
         Create your account
       </h1>

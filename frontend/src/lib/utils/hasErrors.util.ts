@@ -1,13 +1,15 @@
 import type { ApiError } from "@/lib/api/api-error";
 
-export function hasErrors(
-  error: unknown,
-): error is ApiError & { message: string[] } {
+export function hasErrors(error: unknown): error is ApiError {
   return (
     typeof error === "object" &&
     error !== null &&
     "message" in error &&
-    Array.isArray(error.message) &&
-    error.message.every((item) => typeof item === "string")
+    ((typeof error.message === "string" && error.message.trim().length > 0) ||
+      (Array.isArray(error.message) &&
+        error.message.length > 0 &&
+        error.message.every(
+          (item) => typeof item === "string" && item.trim().length > 0,
+        )))
   );
 }
