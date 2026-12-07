@@ -147,10 +147,10 @@ export default function SupportConversation({ ticket, viewer }: Props) {
             />
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-gray-400">
+              <p className="max-w-md text-xs leading-5 text-gray-500">
                 {isAdmin
-                  ? "The customer will receive an email notification."
-                  : "Our support team will be notified of your reply."}
+                  ? "Your reply will appear in this conversation. The customer will not receive an email notification."
+                  : "Our support team will respond here in this app conversation. Please return to this page to read their response and send any follow-up messages. Do not reply to emails for support."}
               </p>
 
               <button

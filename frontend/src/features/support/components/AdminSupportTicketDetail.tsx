@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "react-toastify";
+import Link from "next/link";
 
 import { useAdminSupportTicket } from "../hooks/useSupportTickets";
 import { useSupportActions } from "../hooks/useSupportActions";
 import type { SupportTicketStatus } from "../types/support.type";
 import SupportConversation from "./SupportConversation";
+import { toast } from "react-toastify";
 
 type Props = {
   ticketId: string;
@@ -27,14 +28,11 @@ export default function AdminSupportTicketDetail({ ticketId }: Props) {
     refetch,
   } = useAdminSupportTicket(ticketId);
 
-  const { updateStatus, isUpdatingStatus, reply, isReplying } =
-    useSupportActions();
+  const { updateStatus, isUpdatingStatus } = useSupportActions();
 
   const [status, setStatus] = useState<SupportTicketStatus | null>(null);
 
   const selectedStatus = status ?? ticket?.status ?? "OPEN";
-
-  const [message, setMessage] = useState("");
 
   if (isLoading) {
     return (
@@ -76,33 +74,14 @@ export default function AdminSupportTicketDetail({ ticketId }: Props) {
     );
   };
 
-  const handleReply = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const trimmedMessage = message.trim();
-
-    if (!trimmedMessage || isReplying) return;
-
-    reply(
-      { ticketId, data: { message: trimmedMessage } },
-      {
-        onSuccess: () => {
-          setMessage("");
-          toast.success("Reply sent successfully.");
-        },
-        onError: () => toast.error("Unable to send your reply."),
-      },
-    );
-  };
-
   return (
     <section className="center-section">
-      <a
+      <Link
         href="/admin/support"
         className="mb-5 inline-block text-sm text-gray-500 transition hover:text-[#6a4dff]"
       >
         ← Back to support dashboard
-      </a>
+      </Link>
 
       <div className="mb-6 rounded-xl border border-gray-200 p-6">
         <div className="flex flex-wrap items-start justify-between gap-5">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { startTransition, useRef, useState, useEffect } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,7 +16,7 @@ import {
   Play,
   Pause,
 } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "react-toastify";
 
@@ -175,7 +175,7 @@ export default function VideoWorkspace() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     formState: { errors },
   } = useForm<PromptFormValues>({
@@ -184,7 +184,11 @@ export default function VideoWorkspace() {
     },
   });
 
-  const prompt = watch("prompt") ?? "";
+  const prompt =
+    useWatch({
+      control,
+      name: "prompt",
+    }) ?? "";
 
   const uploadMutation = useMutation({
     mutationFn: async ({ file, durationSeconds }: UploadVariables) => {
@@ -424,9 +428,11 @@ export default function VideoWorkspace() {
       return;
     }
 
-    setActiveVideoId(currentVideo.id);
-    setSourceKey(currentVideo.sourceKey);
-    setValue("prompt", currentVideo.prompt);
+    startTransition(() => {
+      setActiveVideoId(currentVideo.id);
+      setSourceKey(currentVideo.sourceKey);
+      setValue("prompt", currentVideo.prompt);
+    });
   }, [currentVideoQuery.data, setValue]);
 
   return (

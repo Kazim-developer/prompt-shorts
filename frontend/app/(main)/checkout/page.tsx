@@ -36,7 +36,10 @@ export default function CheckoutPage() {
 
         const paddle = await initializePaddle({
           token,
-          environment: "sandbox",
+          environment:
+            process.env.NEXT_PUBLIC_PADDLE_ENVIRONMENT === "production"
+              ? "production"
+              : "sandbox",
         });
 
         console.log("[Checkout] Paddle initialized:", Boolean(paddle));

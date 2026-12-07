@@ -18,38 +18,40 @@ export default function VerifyEmailPage() {
 
   const hasSubmitted = useRef(false);
 
-  const mutation = useMutation<VerifyEmailResponse, unknown, { token: string }>(
-    {
-      mutationFn: (data) =>
-        postData<{ token: string }, VerifyEmailResponse>(
-          "auth/verify-email",
-          data,
-        ),
+  const { mutate, isPending, isSuccess, data, isError } = useMutation<
+    VerifyEmailResponse,
+    unknown,
+    { token: string }
+  >({
+    mutationFn: (data) =>
+      postData<{ token: string }, VerifyEmailResponse>(
+        "auth/verify-email",
+        data,
+      ),
 
-      onSuccess: (data) => {
-        toast.success(data.message || "Email verified successfully.");
+    onSuccess: (data) => {
+      toast.success(data.message || "Email verified successfully.");
 
-        setTimeout(() => {
-          router.replace("/login");
-        }, 2000);
-      },
+      setTimeout(() => {
+        router.replace("/login");
+      }, 2000);
     },
-  );
+  });
 
   useEffect(() => {
     if (!token || hasSubmitted.current) return;
 
     hasSubmitted.current = true;
-    mutation.mutate({ token });
-  }, [token, mutation.mutate]);
+    mutate({ token });
+  }, [token, mutate]);
 
   const message = !token
     ? "Verification token is missing."
-    : mutation.isPending
+    : isPending
       ? "Verifying your email..."
-      : mutation.isSuccess
-        ? mutation.data.message
-        : mutation.isError
+      : isSuccess
+        ? data.message
+        : isError
           ? "Email verification failed. Your link may be invalid or expired."
           : "Preparing email verification...";
 

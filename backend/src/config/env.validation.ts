@@ -44,8 +44,6 @@ export const envSchema = z.looseObject({
 
   RESEND_API_KEY: z.string().min(1),
   NO_REPLY_EMAIL: z.email(),
-  SUPPORT_EMAIL: z.email(),
-  SUPPORT_FROM_EMAIL: z.email(),
 
   PADDLE_API_KEY: z.string().min(1),
   PADDLE_WEBHOOK_SECRET: z.string().min(1),

@@ -1,12 +1,8 @@
 import {
   ForbiddenException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
 
 import { PrismaService } from '../database/prisma.service.js';
 import { CreateSupportTicketDto } from './dto/create-support-ticket.dto.js';
@@ -14,17 +10,7 @@ import { SupportTicketStatus } from '../generated/prisma/enums.js';
 
 @Injectable()
 export class SupportService {
-  private readonly logger = new Logger(SupportService.name);
-  private readonly supportEmail: string;
-
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
-    @InjectQueue('email')
-    private readonly emailQueue: Queue,
-  ) {
-    this.supportEmail = this.configService.getOrThrow<string>('SUPPORT_EMAIL');
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   async createTicket(accountId: string, dto: CreateSupportTicketDto) {
     const ticket = await this.prisma.supportTicket.create({
@@ -34,42 +20,7 @@ export class SupportService {
         subject: dto.subject.trim(),
         message: dto.message.trim(),
       },
-      include: {
-        account: {
-          select: {
-            email: true,
-            name: true,
-          },
-        },
-      },
     });
-
-    try {
-      await this.emailQueue.add(
-        'support-ticket',
-        {
-          to: this.supportEmail,
-          accountEmail: ticket.account.email,
-          accountName: ticket.account.name,
-          ticketId: ticket.id,
-          category: ticket.category,
-          subject: ticket.subject,
-          message: ticket.message,
-          createdAt: ticket.createdAt.toISOString(),
-        },
-        {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: true,
-          removeOnFail: false,
-        },
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to queue notification for support ticket ${ticket.id}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
 
     return {
       id: ticket.id,
@@ -143,52 +94,20 @@ export class SupportService {
   ) {
     const ticket = await this.prisma.supportTicket.findUnique({
       where: { id: ticketId },
-      include: {
-        account: {
-          select: {
-            email: true,
-          },
-        },
-      },
+      select: { id: true },
     });
 
     if (!ticket) {
       throw new NotFoundException('Support ticket not found');
     }
 
-    const reply = await this.prisma.supportTicketReply.create({
+    return this.prisma.supportTicketReply.create({
       data: {
         ticketId,
         accountId: adminAccountId,
         message: message.trim(),
       },
     });
-
-    try {
-      await this.emailQueue.add(
-        'support-ticket-reply',
-        {
-          to: ticket.account.email,
-          ticketId: ticket.id,
-          ticketSubject: ticket.subject,
-          replyMessage: reply.message,
-          createdAt: reply.createdAt.toISOString(),
-        },
-        {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: true,
-          removeOnFail: false,
-        },
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to queue reply email for support ticket ${ticketId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
-
-    return reply;
   }
 
   async getTickets(accountId: string) {
@@ -269,13 +188,9 @@ export class SupportService {
         id: ticketId,
         accountId,
       },
-      include: {
-        account: {
-          select: {
-            email: true,
-            name: true,
-          },
-        },
+      select: {
+        id: true,
+        status: true,
       },
     });
 
@@ -289,40 +204,12 @@ export class SupportService {
       );
     }
 
-    const reply = await this.prisma.supportTicketReply.create({
+    return this.prisma.supportTicketReply.create({
       data: {
         ticketId,
         accountId,
         message: message.trim(),
       },
     });
-
-    try {
-      await this.emailQueue.add(
-        'customer-support-reply',
-        {
-          to: this.supportEmail,
-          accountEmail: ticket.account.email,
-          accountName: ticket.account.name,
-          ticketId: ticket.id,
-          ticketSubject: ticket.subject,
-          replyMessage: reply.message,
-          createdAt: reply.createdAt.toISOString(),
-        },
-        {
-          attempts: 5,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: true,
-          removeOnFail: false,
-        },
-      );
-    } catch (error) {
-      this.logger.error(
-        `Failed to queue customer reply notification for support ticket ${ticketId}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-    }
-
-    return reply;
   }
 }
