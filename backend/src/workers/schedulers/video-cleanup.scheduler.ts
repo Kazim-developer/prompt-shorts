@@ -1,9 +1,11 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 
 @Injectable()
 export class VideoCleanupScheduler implements OnModuleInit {
+  private readonly logger = new Logger(VideoCleanupScheduler.name);
+
   constructor(
     @InjectQueue('video-cleanup')
     private readonly cleanupQueue: Queue,
@@ -21,6 +23,6 @@ export class VideoCleanupScheduler implements OnModuleInit {
       },
     );
 
-    console.log('Video cleanup scheduled to run every 15 minutes.');
+    this.logger.log('Video cleanup scheduled to run every 15 minutes.');
   }
 }

@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   UnauthorizedException,
+  Logger,
 } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
@@ -20,6 +21,8 @@ import { MAX_WEBHOOK_ATTEMPTS } from './paddle-webhook.constants.js';
 
 @Controller('webhooks/paddle')
 export class PaddleWebhookController {
+  private readonly logger = new Logger(PaddleWebhookController.name);
+
   constructor(
     private readonly paddleService: PaddleService,
     private readonly configService: ConfigService,
@@ -51,7 +54,10 @@ export class PaddleWebhookController {
         signature,
       );
     } catch (error) {
-      console.error('Paddle webhook verification failed:', error);
+      this.logger.error(
+        'Paddle webhook verification failed',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw new UnauthorizedException('Invalid webhook signature.');
     }
 
@@ -68,7 +74,7 @@ export class PaddleWebhookController {
 
       await this.enqueueWebhook(event.eventId);
 
-      console.log('Paddle webhook recorded:', {
+      this.logger.log('Paddle webhook recorded', {
         eventId: event.eventId,
         eventType: event.eventType,
       });
@@ -78,7 +84,7 @@ export class PaddleWebhookController {
       const errorCode = (error as { code?: string }).code;
 
       if (errorCode === 'P2002') {
-        console.log('Duplicate Paddle webhook received:', {
+        this.logger.warn('Duplicate Paddle webhook received', {
           eventId: event.eventId,
           eventType: event.eventType,
         });

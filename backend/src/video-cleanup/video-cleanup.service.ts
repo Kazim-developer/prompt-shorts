@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
 import { R2StorageService } from '../storage/r2-storage.service.js';
 
@@ -7,6 +7,8 @@ import { Queue } from 'bullmq';
 
 @Injectable()
 export class VideoCleanupService {
+  private readonly logger = new Logger(VideoCleanupService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: R2StorageService,
@@ -118,7 +120,7 @@ export class VideoCleanupService {
   async cleanupExpiredVideos(): Promise<void> {
     const expiredVideos = await this.findExpiredVideos();
 
-    console.log(`Found ${expiredVideos.length} expired videos.`);
+    this.logger.log(`Found ${expiredVideos.length} expired videos.`);
 
     for (const video of expiredVideos) {
       try {
@@ -138,7 +140,7 @@ export class VideoCleanupService {
         );
 
         if (processing) {
-          console.log(
+          this.logger.log(
             `Skipping cleanup because processing is still active: ${video.id}`,
           );
           continue;
@@ -147,9 +149,12 @@ export class VideoCleanupService {
         // Delete R2 objects and then the database record.
         await this.deleteVideo(video.id, video.sourceKey);
 
-        console.log(`Successfully cleaned up video: ${video.id}`);
+        this.logger.log(`Successfully cleaned up video: ${video.id}`);
       } catch (error) {
-        console.error(`Cleanup failed for video ${video.id}:`, error);
+        this.logger.error(
+          `Cleanup failed for video ${video.id}:`,
+          error instanceof Error ? error.stack : String(error),
+        );
       }
     }
   }
@@ -215,14 +220,19 @@ export class VideoCleanupService {
 
           deletedCount++;
 
-          console.log(`Deleted orphaned R2 object: ${file.key}`);
+          this.logger.log(`Deleted orphaned R2 object: ${file.key}`);
         }
       } catch (error) {
-        console.error(`Orphan cleanup failed for video ${video.id}:`, error);
+        this.logger.error(
+          `Orphan cleanup failed for video ${video.id}:`,
+          error instanceof Error ? error.stack : String(error),
+        );
       }
     }
 
-    console.log(`Orphan cleanup completed. Deleted ${deletedCount} objects.`);
+    this.logger.log(
+      `Orphan cleanup completed. Deleted ${deletedCount} objects.`,
+    );
   }
 
   async cleanupExpiredAuthRecords(): Promise<void> {
@@ -255,7 +265,7 @@ export class VideoCleanupService {
         }),
       ]);
 
-    console.log('Expired authentication records cleanup completed:', {
+    this.logger.log('Expired authentication records cleanup completed:', {
       sessions: sessions.count,
       passwordResetTokens: passwordResetTokens.count,
       emailVerificationTokens: emailVerificationTokens.count,

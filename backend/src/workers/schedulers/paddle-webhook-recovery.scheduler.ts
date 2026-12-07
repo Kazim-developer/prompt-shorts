@@ -1,9 +1,11 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 
 @Injectable()
 export class PaddleWebhookRecoveryScheduler implements OnModuleInit {
+  private readonly logger = new Logger(PaddleWebhookRecoveryScheduler.name);
+
   constructor(
     @InjectQueue('paddle-webhooks')
     private readonly webhookQueue: Queue,
@@ -30,6 +32,6 @@ export class PaddleWebhookRecoveryScheduler implements OnModuleInit {
       },
     );
 
-    console.log('Paddle webhook recovery scheduled every 5 minutes.');
+    this.logger.log('Paddle webhook recovery scheduled every 5 minutes.');
   }
 }

@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { SubscriptionService } from '../../subscription/subscription.service.js';
 
 import { MAX_WEBHOOK_ATTEMPTS } from '../../subscription/paddle/paddle-webhook.constants.js';
+import { Logger } from '@nestjs/common';
 
 interface PaddleSubscriptionPayload {
   id: string;
@@ -33,6 +34,8 @@ interface PaddleSubscriptionPayload {
   concurrency: 5,
 })
 export class PaddleWebhookProcessor extends WorkerHost {
+  private readonly logger = new Logger(PaddleWebhookProcessor.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptionService: SubscriptionService,
@@ -63,7 +66,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
     }
 
     if (event.status === 'PROCESSED') {
-      console.log(`Webhook already processed: ${event.eventId}`);
+      this.logger.log(`Webhook already processed: ${event.eventId}`);
       return;
     }
 
@@ -90,11 +93,11 @@ export class PaddleWebhookProcessor extends WorkerHost {
     });
 
     if (claimed.count === 0) {
-      console.log('Webhook is already being processed:', event.eventId);
+      this.logger.log('Webhook is already being processed:', event.eventId);
       return;
     }
 
-    console.log('Processing Paddle webhook:', {
+    this.logger.log('Processing Paddle webhook:', {
       eventId: event.eventId,
       eventType: event.eventType,
       attempt: job.attemptsMade + 1,
@@ -129,7 +132,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
         }
 
         case 'transaction.created': {
-          console.log('Paddle transaction created:', {
+          this.logger.log('Paddle transaction created:', {
             eventId: event.eventId,
           });
           break;
@@ -138,7 +141,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
         case 'transaction.completed':
         case 'customer.created':
         case 'customer.updated': {
-          console.log('Paddle event acknowledged:', {
+          this.logger.log('Paddle event acknowledged:', {
             eventId: event.eventId,
             eventType: event.eventType,
           });
@@ -166,14 +169,14 @@ export class PaddleWebhookProcessor extends WorkerHost {
       });
 
       if (completed.count === 0) {
-        console.warn(
+        this.logger.warn(
           'Webhook processing claim was lost before completion:',
           event.eventId,
         );
         return;
       }
 
-      console.log('Paddle webhook processed successfully:', event.eventId);
+      this.logger.log('Paddle webhook processed successfully:', event.eventId);
     } catch (error) {
       const message =
         error instanceof Error
@@ -193,11 +196,9 @@ export class PaddleWebhookProcessor extends WorkerHost {
         },
       });
 
-      console.error('Paddle webhook processing failed:', {
-        eventId: event.eventId,
-        eventType: event.eventType,
-        error: message,
-      });
+      this.logger.error(
+        `Paddle webhook processing failed | eventId=${event.eventId} | eventType=${event.eventType} | error=${message}`,
+      );
 
       throw error;
     }
@@ -332,7 +333,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
       recovered++;
     }
 
-    console.log('Paddle webhook recovery completed:', {
+    this.logger.log('Paddle webhook recovery completed:', {
       checked: events.length,
       recovered,
     });

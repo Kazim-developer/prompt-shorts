@@ -9,12 +9,14 @@ import { DeepgramModule } from './deepgram/deepgram.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SubscriptionModule } from './subscription/subscription.module.js';
 import { SupportModule } from './support/support.module.js';
+import { validateEnvironment } from './config/env.validation.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+      validate: validateEnvironment,
     }),
 
     BullModule.forRootAsync({

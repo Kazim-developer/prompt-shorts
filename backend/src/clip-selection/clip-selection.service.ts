@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 
@@ -20,6 +20,7 @@ import { QUESTION_ANSWER_EXTRACTION_PROMPT } from './prompts/question-answer-ext
 @Injectable()
 export class ClipSelectionService {
   private readonly client: OpenAI;
+  private readonly logger = new Logger(ClipSelectionService.name);
 
   constructor(private readonly configService: ConfigService) {
     this.client = new OpenAI({
@@ -65,7 +66,10 @@ ${JSON.stringify(indexedSegments)}
       },
     });
 
-    console.log('Q&A extraction token usage:', response.usage);
+    this.logger.log({
+      message: 'Q&A extraction completed',
+      usage: response.usage,
+    });
 
     if (!response.output_parsed) {
       throw new Error('AI failed to extract question-and-answer exchanges.');
@@ -93,10 +97,7 @@ ${JSON.stringify(indexedSegments)}
         endSegmentIndex < startSegmentIndex ||
         endSegmentIndex >= segments.length
       ) {
-        console.log(
-          'Rejecting Q&A exchange with invalid segment indexes:',
-          exchange,
-        );
+        this.logger.warn('Invalid Q&A segment indexes.', exchange);
         continue;
       }
 
@@ -110,18 +111,12 @@ ${JSON.stringify(indexedSegments)}
         end <= start ||
         end > videoDuration
       ) {
-        console.log(
-          'Rejecting Q&A exchange with invalid timestamps:',
-          exchange,
-        );
+        this.logger.warn('Invalid Q&A timestamps.', exchange);
         continue;
       }
 
       if (startSegmentIndex <= previousEndSegmentIndex) {
-        console.log(
-          'Rejecting overlapping or out-of-order Q&A exchange:',
-          exchange,
-        );
+        this.logger.warn('Overlapping or out-of-order Q&A exchange.', exchange);
         continue;
       }
 
@@ -143,8 +138,6 @@ ${JSON.stringify(indexedSegments)}
     words: TranscriptionWord[],
     videoDuration: number,
   ): Promise<ClipSelection> {
-    console.log('SELECT CLIPS SOURCE VERSION: 2026-11-25-01');
-
     const segments = segmentTranscript(words);
 
     // First, determine the extraction mode and identify requested Q&A exchanges.
@@ -153,42 +146,18 @@ ${JSON.stringify(indexedSegments)}
       segments,
     );
 
-    console.log(
-      'Question-answer extraction results:',
-      JSON.stringify(extraction, null, 2),
-    );
-
-    console.log(
-      'Q&A DEBUG SEGMENTS:',
-      JSON.stringify(
-        segments
-          .map((segment, index) => ({
-            index,
-            start: segment.start,
-            end: segment.end,
-            text: segment.text,
-          }))
-          .slice(100, 120),
-        null,
-        2,
-      ),
-    );
-
     const questionAnswerClips = this.buildQuestionAnswerClips(
       extraction.exchanges,
       segments,
       videoDuration,
     );
 
-    // Q&A-only requests do not need the general-purpose selector.
     if (extraction.mode === 'question_answer') {
       return {
         clips: questionAnswerClips,
       };
     }
 
-    // For mixed requests, prevent the general selector from duplicating
-    // the Q&A exchanges already extracted.
     const exclusionInstruction =
       extraction.mode === 'both' && questionAnswerClips.length > 0
         ? `
@@ -230,18 +199,16 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
       },
     });
 
-    console.log('General clip selection token usage:', response.usage);
+    this.logger.log({
+      message: 'General clip selection completed',
+      usage: response.usage,
+    });
 
     if (!response.output_parsed) {
       throw new Error('AI failed to return a valid clip selection.');
     }
 
     const selection = response.output_parsed;
-
-    console.log(
-      'Initial AI clip candidates:',
-      JSON.stringify(selection, null, 2),
-    );
 
     const validClips = selection.clips.filter((clip) => {
       if (
@@ -251,7 +218,7 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
         clip.end <= clip.start ||
         clip.end > videoDuration
       ) {
-        console.log(
+        this.logger.warn(
           `Rejecting clip with invalid timestamps: ${clip.start} - ${clip.end}`,
         );
 
@@ -264,7 +231,7 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
           (qaClip) => clip.start < qaClip.end && clip.end > qaClip.start,
         )
       ) {
-        console.log(
+        this.logger.warn(
           `Rejecting general clip because it overlaps an extracted Q&A exchange: ${clip.start} - ${clip.end}`,
         );
 
@@ -294,8 +261,6 @@ ${JSON.stringify(segments.map(({ start, end, text }) => [start, end, text]))}
     clips: ClipSelection['clips'],
     words: TranscriptionWord[],
   ): Promise<ClipSelection['clips']> {
-    console.log('VALIDATE CLIP RELEVANCE METHOD ENTERED');
-
     if (clips.length === 0) {
       return [];
     }
@@ -352,28 +317,30 @@ Do not omit any candidate, even if it is irrelevant.
 
     let response = await makeRelevanceRequest();
 
-    console.log('Clip relevance token usage:', response.usage);
+    this.logger.log({
+      message: 'Clip relevance validation completed',
+      usage: response.usage,
+    });
 
     let validation = response.output_parsed;
 
     if (!validation || validation.results.length !== clips.length) {
-      console.warn(
-        `Relevance checker returned ${
-          validation?.results.length ?? 0
-        } results for ${clips.length} candidates. Retrying once.`,
-      );
+      this.logger.warn({
+        message:
+          'Relevance checker returned an unexpected number of results. Retrying once.',
+        returnedResults: validation?.results.length ?? 0,
+        expectedResults: clips.length,
+      });
 
       response = await makeRelevanceRequest(true);
 
-      console.log('Clip relevance retry token usage:', response.usage);
+      this.logger.log({
+        message: 'Clip relevance validation retry completed',
+        usage: response.usage,
+      });
 
       validation = response.output_parsed;
     }
-
-    console.log(
-      'Independent relevance checker results:',
-      JSON.stringify(validation, null, 2),
-    );
 
     if (!validation || validation.results.length !== clips.length) {
       throw new Error('AI relevance checker returned invalid results.');
@@ -385,11 +352,6 @@ Do not omit any candidate, even if it is irrelevant.
         .toLowerCase()
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
-
-    console.log(
-      'RELEVANCE CANDIDATE TRANSCRIPTS:',
-      JSON.stringify(candidates, null, 2),
-    );
 
     return clips.filter((_, index) => {
       const result = validation.results[index];
@@ -406,24 +368,22 @@ Do not omit any candidate, even if it is irrelevant.
         normalizedTranscript.includes(normalizedEvidence);
 
       if (!result.relevant) {
-        console.log(
-          `Clip ${index + 1} rejected by relevance checker: ${result.reason}`,
-        );
+        this.logger.warn(`Clip ${index + 1} rejected by relevance checker.`);
 
         return false;
       }
 
       if (!evidenceVerified) {
-        console.log(
-          `Clip ${index + 1} rejected: supporting evidence is missing or does not exist in the transcript.`,
+        this.logger.warn(
+          `Clip ${index + 1} rejected because supporting evidence could not be verified.`,
         );
-
-        console.log('Claimed evidence:', result.evidence);
 
         return false;
       }
 
-      console.log(`Clip ${index + 1} passed relevance and evidence checks.`);
+      this.logger.log(
+        `Clip ${index + 1} passed relevance and evidence checks.`,
+      );
 
       return true;
     });

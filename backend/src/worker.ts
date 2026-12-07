@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { Logger } from '@nestjs/common';
 import { WorkerModule } from './workers/worker.module.js';
 
 async function bootstrap() {
@@ -6,7 +7,8 @@ async function bootstrap() {
 
   app.enableShutdownHooks();
 
-  console.log('Video processing worker started');
+  const logger = new Logger('VideoWorker');
+  logger.log('Video processing worker started');
 
   return app;
 }

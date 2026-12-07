@@ -41,6 +41,8 @@ type VideoProcessingCheckpoint = {
   concurrency: 2,
 })
 export class VideoProcessingProcessor extends WorkerHost {
+  private readonly logger = new Logger(VideoProcessingProcessor.name);
+
   constructor(
     private readonly storage: R2StorageService,
     private readonly media: MediaService,
@@ -49,7 +51,6 @@ export class VideoProcessingProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly deepgram: DeepgramService,
     private readonly subscriptionService: SubscriptionService,
-    private readonly logger = new Logger(VideoProcessingProcessor.name),
   ) {
     super();
   }

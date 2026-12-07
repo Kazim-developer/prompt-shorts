@@ -1,4 +1,8 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 
@@ -37,6 +41,8 @@ export class EmailService {
   private readonly fromEmail: string;
   private readonly supportFromEmail: string;
 
+  private readonly logger = new Logger(EmailService.name);
+
   constructor(private readonly configService: ConfigService) {
     const apiKey = this.configService.getOrThrow<string>('RESEND_API_KEY');
 
@@ -71,7 +77,7 @@ export class EmailService {
     });
 
     if (error) {
-      console.error('Email delivery failed:', error);
+      this.logger.error(`Email delivery failed: ${error.message}`);
       throw new InternalServerErrorException('Failed to send email');
     }
   }
@@ -209,7 +215,9 @@ export class EmailService {
     });
 
     if (error) {
-      console.error('Support reply email delivery failed:', error);
+      this.logger.error(
+        `Support reply email delivery failed: ${error.message}`,
+      );
       throw new InternalServerErrorException(
         'Failed to send support reply email',
       );

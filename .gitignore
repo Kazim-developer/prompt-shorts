@@ -27,3 +27,6 @@ __pycache__/
 
 # Python environment files
 .env
+
+# TypeScript build cache
+*.tsbuildinfo
