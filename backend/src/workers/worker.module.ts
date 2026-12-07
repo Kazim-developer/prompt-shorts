@@ -19,12 +19,14 @@ import { DeepgramModule } from '../deepgram/deepgram.module.js';
 import { VideoCleanupService } from '../video-cleanup/video-cleanup.service.js';
 import { EmailModule } from '../email/email.module.js';
 import { SubscriptionModule } from '../subscription/subscription.module.js';
+import { validateEnvironment } from '../config/env.validation.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',
+      validate: validateEnvironment,
     }),
 
     BullModule.forRootAsync({

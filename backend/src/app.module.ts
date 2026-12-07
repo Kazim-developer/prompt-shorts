@@ -10,6 +10,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { SubscriptionModule } from './subscription/subscription.module.js';
 import { SupportModule } from './support/support.module.js';
 import { validateEnvironment } from './config/env.validation.js';
+import { HealthController } from './health.controller.js';
 
 @Module({
   imports: [
@@ -50,7 +51,7 @@ import { validateEnvironment } from './config/env.validation.js';
     SubscriptionModule,
     SupportModule,
   ],
-  controllers: [],
+  controllers: [HealthController],
   providers: [],
 })
 export class AppModule {}
