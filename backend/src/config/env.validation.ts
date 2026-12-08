@@ -7,6 +7,18 @@ const httpUrl = z
     'Must be a valid HTTP or HTTPS URL',
   );
 
+const frontendOrigin = httpUrl.refine((value) => {
+  const url = new URL(value);
+
+  return (
+    url.pathname === '/' &&
+    !url.search &&
+    !url.hash &&
+    !url.username &&
+    !url.password
+  );
+}, 'FRONTEND_URL must be an origin without a path, query, or fragment');
+
 const redisUrl = z
   .url()
   .refine(
@@ -28,7 +40,7 @@ export const envSchema = z.looseObject({
 
   DATABASE_URL: databaseUrl,
   REDIS_URL: redisUrl,
-  FRONTEND_URL: httpUrl,
+  FRONTEND_URL: frontendOrigin,
 
   OPENAI_API_KEY: z.string().min(1),
   DEEPGRAM_API_KEY: z.string().min(1),

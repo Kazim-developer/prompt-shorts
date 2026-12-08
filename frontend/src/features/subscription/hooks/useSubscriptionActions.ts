@@ -14,10 +14,33 @@ export function useSubscriptionActions() {
 
   const checkoutMutation = useMutation({
     mutationFn: createCheckout,
-    onSuccess: (data) => {
-      window.location.assign(data.checkoutUrl);
-    },
   });
+
+  const checkout = (planCode: "STARTER" | "PRO") => {
+    // Open the checkout tab immediately during the user's click.
+    const checkoutWindow = window.open("about:blank", "_blank");
+
+    if (!checkoutWindow) {
+      window.alert(
+        "Please allow pop-ups for PromptShorts to open the checkout in a new tab.",
+      );
+      return;
+    }
+
+    // Prevent the checkout page from accessing the original window.
+    checkoutWindow.opener = null;
+
+    checkoutMutation.mutate(planCode, {
+      onSuccess: (data) => {
+        if (!checkoutWindow.closed) {
+          checkoutWindow.location.href = data.checkoutUrl;
+        }
+      },
+      onError: () => {
+        checkoutWindow.close();
+      },
+    });
+  };
 
   const upgradeMutation = useMutation({
     mutationFn: upgradeSubscription,
@@ -38,7 +61,7 @@ export function useSubscriptionActions() {
   });
 
   return {
-    checkout: checkoutMutation.mutate,
+    checkout,
     isCheckingOut: checkoutMutation.isPending,
     checkoutPlanCode: checkoutMutation.variables ?? null,
     checkoutError: checkoutMutation.error,

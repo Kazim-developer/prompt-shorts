@@ -406,6 +406,8 @@ export class AuthService {
         email: account.email,
         name: account.name,
         provider: account.provider,
+        emailVerifiedAt: account.emailVerifiedAt,
+        role: account.role,
       },
     };
   }

@@ -1,5 +1,9 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../src/generated/prisma/client.js';
+import {
+  AccountRole,
+  AuthProvider,
+  PrismaClient,
+} from '../src/generated/prisma/client.js';
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -23,7 +27,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 300 * 60,
     maxUploadBytes: 2 * 1024 * 1024 * 1024,
-    paddlePriceId: 'pri_01m8va5crkmc16n0330m092w2q',
+    paddlePriceId: 'pri_01m9b1200jzawyykzwn5b8tw9g',
   },
   {
     code: 'PRO',
@@ -32,7 +36,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 1000 * 60,
     maxUploadBytes: 5 * 1024 * 1024 * 1024,
-    paddlePriceId: 'pri_01m8va6mnqaxxcdx9atb3qanp2',
+    paddlePriceId: 'pri_01m9b136dx110dntr38tyt0w9g',
   },
 ];
 
@@ -45,12 +49,28 @@ async function main() {
     });
   }
 
-  console.log('Subscription plans seeded successfully.');
+  await prisma.account.upsert({
+    where: {
+      email: 'kazimbusinessman106@gmail.com',
+    },
+    update: {
+      role: AccountRole.ADMIN,
+    },
+    create: {
+      email: 'kazimbusinessman106@gmail.com',
+      role: AccountRole.ADMIN,
+      provider: AuthProvider.CREDENTIALS,
+      providerAccountId: 'kazimbusinessman106@gmail.com',
+      emailVerifiedAt: new Date(),
+    },
+  });
+
+  console.log('Subscription plans and admin account seeded successfully.');
 }
 
 main()
   .catch((error: unknown) => {
-    console.error('Failed to seed subscription plans:', error);
+    console.error('Failed to seed database:', error);
     process.exitCode = 1;
   })
   .finally(async () => {
