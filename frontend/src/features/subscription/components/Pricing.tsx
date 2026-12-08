@@ -66,25 +66,11 @@ export default function Pricing() {
     isError: isSubscriptionError,
   } = useMySubscription(isAuthenticated);
 
-  const {
-    checkout,
-    isCheckingOut,
-    checkoutError,
-    upgrade,
-    isUpgrading,
-    upgradeError,
-    cancel,
-    isCanceling,
-    cancelError,
-    cancelData,
-    resetCancel,
-    checkoutPlanCode,
-  } = useSubscriptionActions();
+  const { isCanceling, cancelError, cancelData, resetCancel, cancel } =
+    useSubscriptionActions();
 
   const currentPlanCode = accountSubscription?.plan.code;
   const subscription = accountSubscription?.subscription;
-
-  const isBusy = isCheckingOut || isUpgrading || isCanceling;
 
   const handleCloseCancelModal = useCallback(() => {
     if (isCanceling) return;
@@ -164,6 +150,7 @@ export default function Pricing() {
 
             const consumedSeconds =
               accountSubscription?.usage.consumedSeconds ?? 0;
+
             const remainingSeconds =
               accountSubscription?.usage.remainingSeconds ?? 0;
 
@@ -175,21 +162,7 @@ export default function Pricing() {
                   )
                 : 0;
 
-            const canPurchase =
-              isAuthenticated &&
-              currentPlanCode === "FREE" &&
-              (plan.code === "STARTER" || plan.code === "PRO");
-
-            const canUpgrade =
-              isAuthenticated &&
-              currentPlanCode === "STARTER" &&
-              plan.code === "PRO";
-
-            const isUnavailable =
-              isAuthenticated &&
-              currentPlanCode !== "FREE" &&
-              currentPlanCode !== plan.code &&
-              !canUpgrade;
+            const isPaidPlan = plan.code === "STARTER" || plan.code === "PRO";
 
             return (
               <div
@@ -276,7 +249,7 @@ export default function Pricing() {
                       {canCancel && (
                         <button
                           type="button"
-                          disabled={isBusy}
+                          disabled={isCanceling}
                           onClick={handleOpenCancelModal}
                           className="w-full rounded-lg border border-red-200 px-4 py-3 text-sm font-medium text-red-600 transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
@@ -300,49 +273,28 @@ export default function Pricing() {
                         </div>
                       )}
                     </div>
+                  ) : isPaidPlan ? (
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="w-full cursor-not-allowed rounded-lg border border-color px-4 py-3 font-medium text-gray-500 opacity-70"
+                      >
+                        Available Soon
+                      </button>
+
+                      <p className="secondary-text-color text-center text-xs">
+                        Paid subscriptions are coming soon.
+                      </p>
+                    </div>
                   ) : !isAuthenticated ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        router.push(
-                          plan.code === "FREE"
-                            ? "/signup"
-                            : "/login?callbackUrl=%2Fpricing",
-                        )
-                      }
+                      onClick={() => router.push("/signup")}
                       className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium"
                     >
                       Get started
-                    </button>
-                  ) : canPurchase ? (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => checkout(plan.code as "STARTER" | "PRO")}
-                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isCheckingOut && checkoutPlanCode === plan.code
-                        ? "Redirecting..."
-                        : "Get started"}
-                    </button>
-                  ) : canUpgrade ? (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => upgrade()}
-                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {isUpgrading ? "Upgrading..." : "Upgrade to Pro"}
-                    </button>
-                  ) : isUnavailable ? (
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full rounded-lg border border-color px-4 py-3 font-medium opacity-60"
-                    >
-                      {currentPlanCode === "PRO" && plan.code === "STARTER"
-                        ? "Downgrade unavailable"
-                        : "Unavailable"}
                     </button>
                   ) : null}
                 </div>
@@ -353,22 +305,14 @@ export default function Pricing() {
 
         {isAuthenticated && currentPlanCode === "PRO" && (
           <p className="secondary-text-color mt-8 text-center text-sm">
-            To move to Starter, cancel your subscription and subscribe to
-            Starter after your current billing period ends.
+            Your existing subscription remains active according to its billing
+            period and cancellation status.
           </p>
         )}
 
         <div className="mt-8 space-y-2 text-center">
-          {getErrorMessage(checkoutError) && (
-            <p className="text-sm text-red-600">
-              {getErrorMessage(checkoutError)}
-            </p>
-          )}
-
-          {getErrorMessage(upgradeError) && (
-            <p className="text-sm text-red-600">
-              {getErrorMessage(upgradeError)}
-            </p>
+          {cancelMessage && (
+            <p className="text-sm text-red-600">{cancelMessage}</p>
           )}
         </div>
       </section>
