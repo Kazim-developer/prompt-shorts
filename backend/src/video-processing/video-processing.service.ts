@@ -280,6 +280,9 @@ export class VideoProcessingService {
 
     return {
       ...video,
+      sourceVideoUrl: await this.storage.createPresignedPreviewUrl(
+        video.sourceKey,
+      ),
       processing,
       clips,
     };

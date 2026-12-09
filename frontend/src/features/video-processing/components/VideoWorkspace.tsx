@@ -515,7 +515,7 @@ export default function VideoWorkspace() {
                   )}
                 </span>
 
-                {file ? (
+                {file || sourceKey ? (
                   <>
                     <span className="max-w-full truncate text-sm font-semibold heading-color">
                       {file?.name ?? "Previously uploaded recording"}

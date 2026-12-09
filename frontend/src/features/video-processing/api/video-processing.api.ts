@@ -72,6 +72,7 @@ export type VideoProcessingResult = {
     maxAttempts: number;
   } | null;
   sourceKey: string;
+  sourceVideoUrl: string;
   prompt: string;
 };
 
