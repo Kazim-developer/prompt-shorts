@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job, DelayedError } from 'bullmq';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -406,6 +406,10 @@ export class VideoProcessingProcessor extends WorkerHost {
           wordCount: words.length,
         });
       }
+
+      await mkdir(join(process.cwd(), 'vision/output'), {
+        recursive: true,
+      });
 
       await writeFile(
         join(process.cwd(), 'vision/output/transcription.json'),
