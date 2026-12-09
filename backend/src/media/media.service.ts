@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { CropTimeline } from './crop-timeline.interface.js';
 
-import { writeFile, unlink, readFile } from 'node:fs/promises';
+import { writeFile, unlink, readFile, mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 
 const execFileAsync = promisify(execFile);
@@ -99,8 +99,7 @@ export class MediaService {
       return { type: 'cpu', allowFallback: false };
     }
 
-    const device =
-      process.env.FFMPEG_VAAPI_DEVICE ?? '/dev/dri/renderD128';
+    const device = process.env.FFMPEG_VAAPI_DEVICE ?? '/dev/dri/renderD128';
 
     const available = await this.isVaapiAvailable(device);
 
@@ -467,8 +466,12 @@ export class MediaService {
       }
     } finally {
       if (cropCommandsPath) {
+        const debugDir = join(process.cwd(), 'vision', 'debug');
+
+        await mkdir(debugDir, { recursive: true });
+
         await writeFile(
-          join(process.cwd(), 'vision', 'debug', basename(cropCommandsPath)),
+          join(debugDir, basename(cropCommandsPath)),
           await readFile(cropCommandsPath),
         );
 
