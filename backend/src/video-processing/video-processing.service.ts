@@ -110,11 +110,11 @@ export class VideoProcessingService {
         return await this.prisma.$transaction(
           async (tx) => {
             // Serialize extraction creation with cleanup for this source.
-            await tx.$queryRaw`
-              SELECT pg_advisory_xact_lock(
-                hashtextextended(${sourceKey}, 0)
-              )
-            `;
+            await tx.$executeRaw`
+  SELECT pg_advisory_xact_lock(
+    hashtextextended(${sourceKey}, 0)
+  )
+`;
 
             // Recheck storage after acquiring the lock.
             // Cleanup may have deleted the source while validation was running.
