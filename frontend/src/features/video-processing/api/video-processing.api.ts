@@ -35,6 +35,7 @@ export type CreateUploadUrlResponse = {
 
 export type CreateVideoJobRequest = {
   sourceKey: string;
+  originalFileName: string;
   prompt: string;
 };
 
@@ -72,6 +73,7 @@ export type VideoProcessingResult = {
     maxAttempts: number;
   } | null;
   sourceKey: string;
+  originalFileName: string | null;
   sourceVideoUrl: string;
   prompt: string;
 };

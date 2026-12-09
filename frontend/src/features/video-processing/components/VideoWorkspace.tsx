@@ -170,6 +170,8 @@ export default function VideoWorkspace() {
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
   const [sourceKey, setSourceKey] = useState<string | null>(null);
 
+  const [originalFileName, setOriginalFileName] = useState<string | null>(null);
+
   const queryClient = useQueryClient();
 
   const {
@@ -240,11 +242,13 @@ export default function VideoWorkspace() {
   const extractionMutation = useMutation({
     mutationFn: ({
       sourceKey,
+      originalFileName,
       prompt,
     }: {
       sourceKey: string;
+      originalFileName: string;
       prompt: string;
-    }) => createVideoJob({ sourceKey, prompt }),
+    }) => createVideoJob({ sourceKey, originalFileName, prompt }),
     onSuccess: (result) => {
       setActiveVideoId(result.videoId);
       toast.success("Clip extraction has started.");
@@ -412,6 +416,8 @@ export default function VideoWorkspace() {
 
     extractionMutation.mutate({
       sourceKey,
+      originalFileName:
+        file?.name ?? originalFileName ?? "Previously uploaded recording",
       prompt: prompt.trim(),
     });
   });
@@ -431,6 +437,7 @@ export default function VideoWorkspace() {
     startTransition(() => {
       setActiveVideoId(currentVideo.id);
       setSourceKey(currentVideo.sourceKey);
+      setOriginalFileName(currentVideo.originalFileName);
       setValue("prompt", currentVideo.prompt);
     });
   }, [currentVideoQuery.data, setValue]);
@@ -518,7 +525,9 @@ export default function VideoWorkspace() {
                 {file || sourceKey ? (
                   <>
                     <span className="max-w-full truncate text-sm font-semibold heading-color">
-                      {file?.name ?? "Previously uploaded recording"}
+                      {file?.name ??
+                        originalFileName ??
+                        "Previously uploaded recording"}
                     </span>
 
                     <span className="mt-2 text-xs secondary-text-color">

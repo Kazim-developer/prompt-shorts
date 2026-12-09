@@ -27,7 +27,12 @@ export class VideoProcessingService {
     private readonly media: MediaService,
   ) {}
 
-  async addJob(accountId: string, sourceKey: string, prompt: string) {
+  async addJob(
+    accountId: string,
+    sourceKey: string,
+    originalFileName: string,
+    prompt: string,
+  ) {
     if (!sourceKey.startsWith(`uploads/${accountId}/`)) {
       throw new BadRequestException('Invalid upload key');
     }
@@ -51,6 +56,7 @@ export class VideoProcessingService {
       const video = await this.createVideoWithReservation(
         accountId,
         sourceKey,
+        originalFileName,
         prompt,
         metadata.durationSeconds,
         actualFileSizeBytes,
@@ -90,6 +96,7 @@ export class VideoProcessingService {
   private async createVideoWithReservation(
     accountId: string,
     sourceKey: string,
+    originalFileName: string,
     prompt: string,
     durationSeconds: number,
     fileSizeBytes: number,
@@ -203,6 +210,7 @@ export class VideoProcessingService {
               data: {
                 accountId,
                 sourceKey,
+                originalFileName,
                 prompt,
                 status: 'PENDING',
                 expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),

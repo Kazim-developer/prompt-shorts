@@ -8,6 +8,11 @@ export class CreateVideoJobDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
+  originalFileName: string;
+
+  @IsString()
+  @IsNotEmpty()
   @MaxLength(5000)
   prompt: string;
 }

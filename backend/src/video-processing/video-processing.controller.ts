@@ -30,6 +30,7 @@ export class VideoProcessingController {
     const result = await this.videoProcessingService.addJob(
       request.user!.id,
       dto.sourceKey,
+      dto.originalFileName,
       dto.prompt,
     );
 

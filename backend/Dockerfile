@@ -7,6 +7,7 @@ RUN apt-get update && \
     python3 \
     python3-venv \
     libegl1 \
+    libgles2 \
     libglib2.0-0 \
     libgl1 \
     libstdc++6 \

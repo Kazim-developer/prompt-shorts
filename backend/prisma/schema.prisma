@@ -104,6 +104,7 @@ model Video {
   account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   sourceKey    String
+  originalFileName String?
   prompt       String
   status       VideoStatus   @default(PENDING)
   clips        Clip[]
