@@ -4,6 +4,11 @@ import {
   AuthProvider,
   PrismaClient,
 } from '../src/generated/prisma/client.js';
+import argon2 from 'argon2';
+
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
+const ADMIN_NAME = 'Administrator';
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL!,
@@ -18,7 +23,7 @@ const plans = [
     monthlyPriceCents: 0,
     currency: 'USD',
     monthlyProcessingSeconds: 60 * 60,
-    maxUploadBytes: 500 * 1024 * 1024,
+    maxUploadBytes: BigInt(500 * 1024 * 1024),
   },
   {
     code: 'STARTER',
@@ -26,7 +31,7 @@ const plans = [
     monthlyPriceCents: 1900,
     currency: 'USD',
     monthlyProcessingSeconds: 300 * 60,
-    maxUploadBytes: 2 * 1024 * 1024 * 1024,
+    maxUploadBytes: BigInt(2 * 1024 * 1024 * 1024),
     paddlePriceId: 'pri_01m9b1200jzawyykzwn5b8tw9g',
   },
   {
@@ -35,12 +40,16 @@ const plans = [
     monthlyPriceCents: 4900,
     currency: 'USD',
     monthlyProcessingSeconds: 1000 * 60,
-    maxUploadBytes: 5 * 1024 * 1024 * 1024,
+    maxUploadBytes: BigInt(5 * 1024 * 1024 * 1024),
     paddlePriceId: 'pri_01m9b136dx110dntr38tyt0w9g',
   },
 ];
 
 async function main() {
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+    throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be configured.');
+  }
+
   for (const plan of plans) {
     await prisma.subscriptionPlan.upsert({
       where: { code: plan.code },
@@ -49,18 +58,29 @@ async function main() {
     });
   }
 
+  const passwordHash = await argon2.hash(ADMIN_PASSWORD, {
+    type: argon2.argon2id,
+  });
+
   await prisma.account.upsert({
     where: {
-      email: 'kazimbusinessman106@gmail.com',
+      email: ADMIN_EMAIL,
     },
     update: {
-      role: AccountRole.ADMIN,
-    },
-    create: {
-      email: 'kazimbusinessman106@gmail.com',
+      name: ADMIN_NAME,
       role: AccountRole.ADMIN,
       provider: AuthProvider.CREDENTIALS,
-      providerAccountId: 'kazimbusinessman106@gmail.com',
+      providerAccountId: ADMIN_EMAIL,
+      passwordHash,
+      emailVerifiedAt: new Date(),
+    },
+    create: {
+      email: ADMIN_EMAIL,
+      name: ADMIN_NAME,
+      role: AccountRole.ADMIN,
+      provider: AuthProvider.CREDENTIALS,
+      providerAccountId: ADMIN_EMAIL,
+      passwordHash,
       emailVerifiedAt: new Date(),
     },
   });
