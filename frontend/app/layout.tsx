@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
 import { ToastProvider } from "@/providers/toast-provider";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://promptshorts.app"),
