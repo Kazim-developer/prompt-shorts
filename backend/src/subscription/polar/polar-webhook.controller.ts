@@ -2,7 +2,6 @@ import {
   Controller,
   Post,
   Req,
-  Headers,
   HttpCode,
   HttpStatus,
   UnauthorizedException,
@@ -13,49 +12,57 @@ import type { Request } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { webhooks } from '@polar-sh/sdk/2026-10';
 
-import { PaddleService } from './paddle.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { MAX_WEBHOOK_ATTEMPTS } from './polar-webhook.constants.js';
 
-import { MAX_WEBHOOK_ATTEMPTS } from './paddle-webhook.constants.js';
-
-@Controller('webhooks/paddle')
-export class PaddleWebhookController {
-  private readonly logger = new Logger(PaddleWebhookController.name);
+@Controller('webhooks/polar')
+export class PolarWebhookController {
+  private readonly logger = new Logger(PolarWebhookController.name);
 
   constructor(
-    private readonly paddleService: PaddleService,
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
-    @InjectQueue('paddle-webhooks')
+    @InjectQueue('polar-webhooks')
     private readonly webhookQueue: Queue,
   ) {}
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  async handleWebhook(
-    @Req() request: RawBodyRequest<Request>,
-    @Headers('paddle-signature') signature: string,
-  ) {
-    if (!signature || !request.rawBody) {
+  async handleWebhook(@Req() request: RawBodyRequest<Request>) {
+    const webhookId = request.headers['webhook-id'];
+    const webhookTimestamp = request.headers['webhook-timestamp'];
+    const webhookSignature = request.headers['webhook-signature'];
+
+    if (
+      typeof webhookId !== 'string' ||
+      typeof webhookTimestamp !== 'string' ||
+      typeof webhookSignature !== 'string' ||
+      !request.rawBody
+    ) {
       throw new UnauthorizedException('Invalid webhook request.');
     }
 
     const webhookSecret = this.configService.getOrThrow<string>(
-      'PADDLE_WEBHOOK_SECRET',
+      'POLAR_WEBHOOK_SECRET',
     );
 
     let event;
 
     try {
-      event = await this.paddleService.client.webhooks.unmarshal(
-        request.rawBody.toString('utf8'),
+      event = await webhooks.validateEvent(
+        request.rawBody,
+        {
+          'webhook-id': webhookId,
+          'webhook-timestamp': webhookTimestamp,
+          'webhook-signature': webhookSignature,
+        },
         webhookSecret,
-        signature,
       );
     } catch (error) {
       this.logger.error(
-        'Paddle webhook verification failed',
+        'Polar webhook verification failed',
         error instanceof Error ? error.stack : String(error),
       );
       throw new UnauthorizedException('Invalid webhook signature.');
@@ -64,19 +71,19 @@ export class PaddleWebhookController {
     try {
       await this.prisma.webhookEvent.create({
         data: {
-          eventId: event.eventId,
-          eventType: event.eventType,
+          eventId: webhookId,
+          eventType: event.type,
           payload: JSON.parse(request.rawBody.toString('utf8')),
-          occurredAt: new Date(event.occurredAt),
+          occurredAt: new Date(event.timestamp),
           status: 'PENDING',
         },
       });
 
-      await this.enqueueWebhook(event.eventId);
+      await this.enqueueWebhook(webhookId);
 
-      this.logger.log('Paddle webhook recorded', {
-        eventId: event.eventId,
-        eventType: event.eventType,
+      this.logger.log('Polar webhook recorded', {
+        eventId: webhookId,
+        eventType: event.type,
       });
 
       return { received: true, duplicate: false };
@@ -84,12 +91,12 @@ export class PaddleWebhookController {
       const errorCode = (error as { code?: string }).code;
 
       if (errorCode === 'P2002') {
-        this.logger.warn('Duplicate Paddle webhook received', {
-          eventId: event.eventId,
-          eventType: event.eventType,
+        this.logger.warn('Duplicate Polar webhook received', {
+          eventId: webhookId,
+          eventType: event.type,
         });
 
-        await this.enqueueWebhook(event.eventId);
+        await this.enqueueWebhook(webhookId);
 
         return { received: true, duplicate: true };
       }

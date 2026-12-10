@@ -15,6 +15,11 @@ export type AccountSubscription = {
     currentPeriodStart: string;
     currentPeriodEnd: string;
     cancelAtPeriodEnd: boolean;
+    pendingPlan: {
+      code: "STARTER" | "PRO";
+      name: string;
+    } | null;
+    pendingPlanEffectiveAt: string | null;
   } | null;
   usage: {
     billingPeriodStart: string;

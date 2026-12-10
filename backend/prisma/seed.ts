@@ -32,7 +32,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 300 * 60,
     maxUploadBytes: BigInt(2 * 1024 * 1024 * 1024),
-    paddlePriceId: 'pri_01m9b1200jzawyykzwn5b8tw9g',
+    polarProductId: process.env.POLAR_STARTER_PRODUCT_ID!,
   },
   {
     code: 'PRO',
@@ -41,7 +41,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 1000 * 60,
     maxUploadBytes: BigInt(5 * 1024 * 1024 * 1024),
-    paddlePriceId: 'pri_01m9b136dx110dntr38tyt0w9g',
+    polarProductId: process.env.POLAR_PRO_PRODUCT_ID!,
   },
 ];
 

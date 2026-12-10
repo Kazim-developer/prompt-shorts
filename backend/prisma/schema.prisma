@@ -24,7 +24,7 @@ model Account {
   name            String?
   emailVerifiedAt DateTime?
 
-  paddleCustomerId String? @unique
+  polarCustomerId String? @unique
 
   provider          AuthProvider
   providerAccountId String
@@ -177,10 +177,10 @@ model SubscriptionPlan {
 
   maxUploadBytes BigInt @default(524288000)
 
-  paddleProductId String?
-  paddlePriceId   String? @unique
+  polarProductId String? @unique
 
   subscriptions Subscription[]
+  pendingSubscriptions Subscription[] @relation("PendingPlan")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -195,11 +195,11 @@ model Subscription {
 
   status SubscriptionStatus @default(ACTIVE)
 
-  paddleSubscriptionId String  @unique
-  paddleCustomerId     String?
+  polarSubscriptionId String @unique
+  polarCustomerId     String?
 
-  paddleSubscriptionCreatedAt DateTime?
-  lastPaddleEventOccurredAt   DateTime?
+  polarSubscriptionCreatedAt DateTime?
+  lastPolarEventOccurredAt   DateTime?
 
   currentPeriodStart DateTime
   currentPeriodEnd   DateTime
@@ -208,8 +208,12 @@ model Subscription {
   canceledAt        DateTime?
   endedAt           DateTime?
 
+  pendingPlanId          String?
+  pendingPlanEffectiveAt DateTime?
+
   account Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
   plan    SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  pendingPlan SubscriptionPlan? @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -4,13 +4,13 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service.js';
-import { PaddleService } from './paddle/paddle.service.js';
+import { PolarService } from './polar/polar.service.js';
 
 @Injectable()
 export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly paddleService: PaddleService,
+    private readonly polarService: PolarService,
   ) {}
 
   async getPlans() {
@@ -41,7 +41,10 @@ export class SubscriptionService {
 
     const subscription = await this.prisma.subscription.findUnique({
       where: { accountId },
-      include: { plan: true },
+      include: {
+        plan: true,
+        pendingPlan: true,
+      },
     });
 
     const hasPaidAccess =
@@ -103,6 +106,7 @@ export class SubscriptionService {
 
     return {
       plan: {
+        id: plan.id,
         code: plan.code,
         name: plan.name,
         monthlyPriceCents: plan.monthlyPriceCents,
@@ -116,6 +120,13 @@ export class SubscriptionService {
             currentPeriodStart: subscription.currentPeriodStart,
             currentPeriodEnd: subscription.currentPeriodEnd,
             cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+            pendingPlan: subscription.pendingPlan
+              ? {
+                  code: subscription.pendingPlan.code,
+                  name: subscription.pendingPlan.name,
+                }
+              : null,
+            pendingPlanEffectiveAt: subscription.pendingPlanEffectiveAt,
           }
         : null,
       usage: {
@@ -170,37 +181,40 @@ export class SubscriptionService {
     });
   }
 
-  async provisionPaddleSubscription(
+  async provisionPolarSubscription(
     data: {
       id: string;
       status: string;
       customer_id: string;
       created_at: string;
-      custom_data: {
-        accountId?: string;
-      } | null;
-      current_billing_period: {
-        starts_at: string;
-        ends_at: string;
-      } | null;
-      items: {
-        price: {
-          id: string;
-        };
-      }[];
-      scheduled_change: {
-        action: string;
-      } | null;
+      product_id: string;
+      current_period_start: string;
+      current_period_end: string;
+      cancel_at_period_end: boolean;
       canceled_at: string | null;
+      customer: {
+        id: string;
+        external_id?: string | null;
+      };
+      pending_update?: {
+        product_id: string | null;
+        applies_at: string;
+      } | null;
     },
     eventOccurredAt: Date,
   ) {
-    // 1. Validate event identity and account association.
-    const accountId = data.custom_data?.accountId;
+    // 1. Validate subscription and account identity.
+    const accountId = data.customer?.external_id;
 
-    if (!accountId || !data.id || !data.customer_id) {
+    if (
+      !accountId ||
+      !data.id ||
+      !data.customer_id ||
+      data.customer.id !== data.customer_id ||
+      !data.product_id
+    ) {
       throw new Error(
-        'Paddle subscription is missing required account or subscription identifiers.',
+        'Polar subscription is missing required account or subscription identifiers.',
       );
     }
 
@@ -208,63 +222,52 @@ export class SubscriptionService {
       !(eventOccurredAt instanceof Date) ||
       !Number.isFinite(eventOccurredAt.getTime())
     ) {
-      throw new Error('Invalid Paddle event timestamp.');
+      throw new Error('Invalid Polar event timestamp.');
     }
 
-    const paddleCreatedAt = new Date(data.created_at);
+    const polarCreatedAt = new Date(data.created_at);
 
-    if (!Number.isFinite(paddleCreatedAt.getTime())) {
-      throw new Error('Invalid Paddle subscription creation timestamp.');
+    if (!Number.isFinite(polarCreatedAt.getTime())) {
+      throw new Error('Invalid Polar subscription creation timestamp.');
     }
 
-    // 2. This product supports exactly one subscription price per plan.
-    if (data.items.length !== 1 || !data.items[0]?.price?.id) {
-      throw new Error(
-        'Paddle subscription must contain exactly one configured plan price.',
-      );
-    }
-
-    const priceId = data.items[0].price.id;
-
-    // 3. Map supported Paddle statuses. No trial access is permitted.
+    // 2. Map Polar statuses. Trials do not grant paid access.
     const statusMap = {
       active: 'ACTIVE',
       past_due: 'PAST_DUE',
       paused: 'PAUSED',
       canceled: 'CANCELED',
+      unpaid: 'UNPAID',
+      incomplete: 'EXPIRED',
+      incomplete_expired: 'EXPIRED',
+      trial_ended: 'EXPIRED',
     } as const;
 
     const status = statusMap[data.status as keyof typeof statusMap];
 
     if (!status) {
-      throw new Error(`Unsupported Paddle subscription status: ${data.status}`);
+      throw new Error(`Unsupported Polar subscription status: ${data.status}`);
     }
 
-    // 4. Validate billing period.
-    let currentPeriodStart: Date | undefined;
-    let currentPeriodEnd: Date | undefined;
+    // 3. Validate billing period.
+    let currentPeriodStart = new Date(data.current_period_start);
+    let currentPeriodEnd = new Date(data.current_period_end);
 
-    if (data.current_billing_period) {
-      currentPeriodStart = new Date(data.current_billing_period.starts_at);
-
-      currentPeriodEnd = new Date(data.current_billing_period.ends_at);
-
-      if (
-        !Number.isFinite(currentPeriodStart.getTime()) ||
-        !Number.isFinite(currentPeriodEnd.getTime()) ||
-        currentPeriodEnd <= currentPeriodStart
-      ) {
-        throw new Error('Invalid Paddle subscription billing period.');
-      }
+    if (
+      !Number.isFinite(currentPeriodStart.getTime()) ||
+      !Number.isFinite(currentPeriodEnd.getTime()) ||
+      currentPeriodEnd <= currentPeriodStart
+    ) {
+      throw new Error('Invalid Polar subscription billing period.');
     }
 
     const canceledAt = data.canceled_at ? new Date(data.canceled_at) : null;
 
     if (canceledAt && !Number.isFinite(canceledAt.getTime())) {
-      throw new Error('Invalid Paddle cancellation timestamp.');
+      throw new Error('Invalid Polar cancellation timestamp.');
     }
 
-    // 5. Validate and update atomically.
+    // 4. Validate and update atomically.
     return this.prisma.$transaction(
       async (tx) => {
         const [account, plan, existing, customerAccount] = await Promise.all([
@@ -272,17 +275,15 @@ export class SubscriptionService {
             where: { id: accountId },
             select: {
               id: true,
-              paddleCustomerId: true,
+              polarCustomerId: true,
             },
           }),
 
           tx.subscriptionPlan.findFirst({
             where: {
-              paddlePriceId: priceId,
+              polarProductId: data.product_id,
               isActive: true,
-              code: {
-                in: ['STARTER', 'PRO'],
-              },
+              code: { in: ['STARTER', 'PRO'] },
             },
           }),
 
@@ -291,12 +292,8 @@ export class SubscriptionService {
           }),
 
           tx.account.findUnique({
-            where: {
-              paddleCustomerId: data.customer_id,
-            },
-            select: {
-              id: true,
-            },
+            where: { polarCustomerId: data.customer_id },
+            select: { id: true },
           }),
         ]);
 
@@ -305,89 +302,98 @@ export class SubscriptionService {
         }
 
         if (
-          account.paddleCustomerId &&
-          account.paddleCustomerId !== data.customer_id
+          account.polarCustomerId &&
+          account.polarCustomerId !== data.customer_id
         ) {
           throw new Error(
-            'PromptShorts account is already associated with a different Paddle customer. Manual reconciliation is required.',
+            'PromptShorts account is already associated with a different Polar customer. Manual reconciliation is required.',
           );
         }
 
         if (customerAccount && customerAccount.id !== accountId) {
           throw new Error(
-            'Paddle customer is already associated with another PromptShorts account.',
+            'Polar customer is already associated with another PromptShorts account.',
           );
         }
 
         if (!plan) {
           throw new Error(
-            `No active PromptShorts plan matches Paddle price: ${priceId}`,
+            `No active PromptShorts plan matches Polar product: ${data.product_id}`,
           );
         }
 
-        // 6. Do not allow an older Paddle subscription to replace a newer one.
-        if (existing && existing.paddleSubscriptionId !== data.id) {
-          if (!existing.paddleSubscriptionCreatedAt) {
-            throw new Error(
-              'Existing Paddle subscription has no creation timestamp. Manual reconciliation is required before replacing it.',
-            );
-          }
+        const pendingPlan = data.pending_update?.product_id
+          ? await tx.subscriptionPlan.findFirst({
+              where: {
+                polarProductId: data.pending_update.product_id,
+                isActive: true,
+                code: { in: ['STARTER', 'PRO'] },
+              },
+            })
+          : null;
 
-          if (paddleCreatedAt <= existing.paddleSubscriptionCreatedAt) {
-            return {
-              applied: false,
-              reason: 'STALE_SUBSCRIPTION',
-            };
-          }
+        if (data.pending_update?.product_id && !pendingPlan) {
+          throw new Error(
+            `No active PromptShorts plan matches pending Polar product: ${data.pending_update.product_id}`,
+          );
         }
 
-        // 7. For the same subscription, reject duplicate or older events.
+        const pendingPlanEffectiveAt = data.pending_update
+          ? new Date(data.pending_update.applies_at)
+          : null;
+
         if (
-          existing?.paddleSubscriptionId === data.id &&
-          existing.lastPaddleEventOccurredAt &&
-          eventOccurredAt <= existing.lastPaddleEventOccurredAt
+          pendingPlanEffectiveAt &&
+          !Number.isFinite(pendingPlanEffectiveAt.getTime())
         ) {
-          return {
-            applied: false,
-            reason: 'STALE_EVENT',
-          };
+          throw new Error(
+            'Invalid pending Polar subscription update timestamp.',
+          );
         }
 
-        // 8. Paused subscriptions may not have a current billing period.
-        // Preserve their previously recorded period if this is the same subscription.
-        if (!currentPeriodStart || !currentPeriodEnd) {
-          if (!existing || existing.paddleSubscriptionId !== data.id) {
+        // 5. Prevent an older subscription replacing a newer one.
+        if (existing && existing.polarSubscriptionId !== data.id) {
+          if (!existing.polarSubscriptionCreatedAt) {
             throw new Error(
-              'Cannot provision a new subscription without a billing period.',
+              'Existing Polar subscription has no creation timestamp. Manual reconciliation is required.',
             );
           }
 
-          currentPeriodStart = existing.currentPeriodStart;
-          currentPeriodEnd = existing.currentPeriodEnd;
+          if (polarCreatedAt <= existing.polarSubscriptionCreatedAt) {
+            return { applied: false, reason: 'STALE_SUBSCRIPTION' };
+          }
         }
 
-        if (!account.paddleCustomerId) {
+        // 6. Reject duplicate or older events.
+        if (
+          existing?.polarSubscriptionId === data.id &&
+          existing.lastPolarEventOccurredAt &&
+          eventOccurredAt <= existing.lastPolarEventOccurredAt
+        ) {
+          return { applied: false, reason: 'STALE_EVENT' };
+        }
+
+        // 7. Associate the Polar customer with this account.
+        if (!account.polarCustomerId) {
           await tx.account.update({
-            where: {
-              id: accountId,
-            },
-            data: {
-              paddleCustomerId: data.customer_id,
-            },
+            where: { id: accountId },
+            data: { polarCustomerId: data.customer_id },
           });
         }
 
         const subscriptionData = {
           planId: plan.id,
-          paddleSubscriptionId: data.id,
-          paddleCustomerId: data.customer_id,
-          paddleSubscriptionCreatedAt: paddleCreatedAt,
-          lastPaddleEventOccurredAt: eventOccurredAt,
+          polarSubscriptionId: data.id,
+          polarCustomerId: data.customer_id,
+          polarSubscriptionCreatedAt: polarCreatedAt,
+          lastPolarEventOccurredAt: eventOccurredAt,
           status,
           currentPeriodStart,
           currentPeriodEnd,
-          cancelAtPeriodEnd: data.scheduled_change?.action === 'cancel',
+          cancelAtPeriodEnd: data.cancel_at_period_end,
           canceledAt,
+          pendingPlanId: pendingPlan?.id ?? null,
+          pendingPlanEffectiveAt,
         };
 
         if (existing) {
@@ -410,13 +416,78 @@ export class SubscriptionService {
     );
   }
 
-  async upgradeSubscription(accountId: string) {
-    const subscription = await this.prisma.subscription.findUnique({
-      where: { accountId },
-      include: {
-        plan: true,
+  async createCheckout(accountId: string, planCode: string) {
+    if (planCode !== 'STARTER' && planCode !== 'PRO') {
+      throw new Error('Invalid subscription plan.');
+    }
+
+    const [account, plan, subscription] = await Promise.all([
+      this.prisma.account.findUnique({
+        where: { id: accountId },
+        select: { id: true, email: true },
+      }),
+      this.prisma.subscriptionPlan.findUnique({
+        where: { code: planCode },
+      }),
+      this.prisma.subscription.findUnique({
+        where: { accountId },
+        select: {
+          status: true,
+          currentPeriodEnd: true,
+        },
+      }),
+    ]);
+
+    if (!account) {
+      throw new NotFoundException('Account not found.');
+    }
+
+    if (!plan?.isActive || !plan.polarProductId) {
+      throw new NotFoundException(
+        'Polar product is not configured for this plan.',
+      );
+    }
+
+    if (
+      subscription &&
+      (subscription.status !== 'CANCELED' ||
+        subscription.currentPeriodEnd > new Date())
+    ) {
+      throw new ConflictException(
+        'You already have a paid subscription. Wait until your current subscription expires before purchasing another plan.',
+      );
+    }
+
+    const checkout = await this.polarService.client.checkouts.create({
+      products: [plan.polarProductId],
+      external_customer_id: account.id,
+      customer_email: account.email,
+      metadata: {
+        accountId: account.id,
+        planCode: plan.code,
       },
     });
+
+    if (!checkout.url) {
+      throw new Error('Polar did not return a checkout URL.');
+    }
+
+    return {
+      checkoutId: checkout.id,
+      checkoutUrl: checkout.url,
+    };
+  }
+
+  async upgradeSubscription(accountId: string) {
+    const [subscription, proPlan] = await Promise.all([
+      this.prisma.subscription.findUnique({
+        where: { accountId },
+        include: { plan: true },
+      }),
+      this.prisma.subscriptionPlan.findUnique({
+        where: { code: 'PRO' },
+      }),
+    ]);
 
     if (!subscription) {
       throw new NotFoundException('No paid subscription found.');
@@ -432,147 +503,163 @@ export class SubscriptionService {
       );
     }
 
-    const proPlan = await this.prisma.subscriptionPlan.findUnique({
-      where: { code: 'PRO' },
-    });
-
-    if (!proPlan?.isActive || !proPlan.paddlePriceId) {
-      throw new NotFoundException(
-        'Pro subscription plan is not configured correctly.',
+    if (subscription.cancelAtPeriodEnd) {
+      throw new ConflictException(
+        'Please undo your scheduled cancellation before upgrading.',
       );
     }
 
-    // First, remove the scheduled cancellation.
-    await this.paddleService.client.subscriptions.update(
-      subscription.paddleSubscriptionId,
-      {
-        scheduledChange: null,
-      },
-    );
+    if (!proPlan?.isActive || !proPlan.polarProductId) {
+      throw new NotFoundException('Polar Pro product is not configured.');
+    }
 
-    // Then, upgrade to Pro with immediate proration.
-    await this.paddleService.client.subscriptions.update(
-      subscription.paddleSubscriptionId,
+    await this.polarService.client.subscriptions.update(
+      subscription.polarSubscriptionId,
       {
-        items: [
-          {
-            priceId: proPlan.paddlePriceId,
-            quantity: 1,
-          },
-        ],
-        prorationBillingMode: 'prorated_immediately',
+        product_id: proPlan.polarProductId,
+        proration_behavior: 'invoice',
       },
     );
 
     return {
-      message: 'Subscription upgrade requested successfully.',
-      currentPlan: 'STARTER',
-      targetPlan: 'PRO',
-      prorationBillingMode: 'prorated_immediately',
+      message: 'Your upgrade to Pro has been submitted.',
+    };
+  }
+
+  async downgradeSubscription(accountId: string) {
+    const [subscription, starterPlan] = await Promise.all([
+      this.prisma.subscription.findUnique({
+        where: { accountId },
+        include: { plan: true },
+      }),
+      this.prisma.subscriptionPlan.findUnique({
+        where: { code: 'STARTER' },
+      }),
+    ]);
+
+    if (!subscription?.polarSubscriptionId) {
+      throw new NotFoundException('No paid subscription found.');
+    }
+
+    if (subscription.status !== 'ACTIVE') {
+      throw new ConflictException(
+        'Only active subscriptions can be downgraded.',
+      );
+    }
+
+    if (subscription.plan.code !== 'PRO') {
+      throw new ConflictException(
+        'Only Pro subscriptions can be downgraded to Starter.',
+      );
+    }
+
+    if (subscription.cancelAtPeriodEnd) {
+      throw new ConflictException(
+        'Please undo your scheduled cancellation before downgrading.',
+      );
+    }
+
+    if (subscription.pendingPlanId) {
+      throw new ConflictException(
+        'A plan change is already scheduled for this subscription.',
+      );
+    }
+
+    if (!starterPlan?.isActive || !starterPlan.polarProductId) {
+      throw new NotFoundException('Polar Starter product is not configured.');
+    }
+
+    const updatedSubscription =
+      await this.polarService.client.subscriptions.update(
+        subscription.polarSubscriptionId,
+        {
+          product_id: starterPlan.polarProductId,
+          proration_behavior: 'next_period',
+        },
+      );
+
+    const pendingUpdate = updatedSubscription.pending_update;
+
+    if (
+      !pendingUpdate ||
+      pendingUpdate.product_id !== starterPlan.polarProductId
+    ) {
+      throw new Error('Polar did not confirm the scheduled downgrade.');
+    }
+
+    const effectiveAt = new Date(pendingUpdate.applies_at);
+
+    if (!Number.isFinite(effectiveAt.getTime())) {
+      throw new Error('Polar returned an invalid downgrade effective date.');
+    }
+
+    return {
+      message: 'Your downgrade to Starter has been scheduled.',
+      effectiveAt,
     };
   }
 
   async cancelSubscription(accountId: string) {
     const subscription = await this.prisma.subscription.findUnique({
       where: { accountId },
-      select: {
-        status: true,
-        paddleSubscriptionId: true,
-        cancelAtPeriodEnd: true,
-        currentPeriodEnd: true,
-      },
     });
 
-    if (!subscription) {
-      throw new NotFoundException('No paid subscription found.');
+    if (!subscription?.polarSubscriptionId) {
+      throw new Error('No paid subscription found.');
     }
 
-    if (subscription.status !== 'ACTIVE') {
-      throw new ConflictException('Only active subscriptions can be canceled.');
+    if (
+      subscription.status !== 'ACTIVE' ||
+      subscription.currentPeriodEnd <= new Date()
+    ) {
+      throw new ConflictException(
+        'There is no active paid subscription to cancel.',
+      );
     }
 
     if (subscription.cancelAtPeriodEnd) {
       throw new ConflictException(
-        'Subscription cancellation is already scheduled.',
+        'Subscription is already scheduled for cancellation.',
       );
     }
 
-    if (subscription.currentPeriodEnd <= new Date()) {
-      throw new ConflictException(
-        'Subscription billing period has already ended.',
-      );
-    }
-
-    await this.paddleService.client.subscriptions.cancel(
-      subscription.paddleSubscriptionId,
+    await this.polarService.client.subscriptions.update(
+      subscription.polarSubscriptionId,
       {
-        effectiveFrom: 'next_billing_period',
+        cancel_at_period_end: true,
       },
     );
 
     return {
       message: 'Subscription cancellation scheduled successfully.',
-      cancelAtPeriodEnd: true,
-      effectiveAt: subscription.currentPeriodEnd,
+      currentPeriodEnd: subscription.currentPeriodEnd,
     };
   }
 
-  async createCheckout(accountId: string, planCode: string) {
-    if (planCode !== 'STARTER' && planCode !== 'PRO') {
-      throw new Error('Invalid subscription plan.');
+  async undoCancellation(accountId: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { accountId },
+    });
+
+    if (!subscription?.polarSubscriptionId) {
+      throw new NotFoundException('Subscription not found.');
     }
 
-    const [account, plan, subscription] = await Promise.all([
-      this.prisma.account.findUnique({
-        where: { id: accountId },
-        select: { id: true, email: true },
-      }),
-
-      this.prisma.subscriptionPlan.findUnique({
-        where: { code: planCode },
-      }),
-
-      this.prisma.subscription.findUnique({
-        where: { accountId },
-        select: { status: true },
-      }),
-    ]);
-
-    if (!account) {
-      throw new Error('Account not found.');
-    }
-
-    if (!plan?.paddlePriceId) {
-      throw new Error('Paddle price is not configured for this plan.');
-    }
-
-    if (subscription && subscription.status !== 'CANCELED') {
+    if (subscription.status !== 'ACTIVE' || !subscription.cancelAtPeriodEnd) {
       throw new ConflictException(
-        'You already have a paid subscription. Cancel your current subscription and wait until it expires before purchasing another plan.',
+        'There is no scheduled cancellation to undo.',
       );
     }
 
-    const transaction = await this.paddleService.client.transactions.create({
-      items: [
-        {
-          priceId: plan.paddlePriceId,
-          quantity: 1,
-        },
-      ],
-      collectionMode: 'automatic',
-      customData: {
-        accountId: account.id,
-        planCode: plan.code,
+    await this.polarService.client.subscriptions.update(
+      subscription.polarSubscriptionId,
+      {
+        cancel_at_period_end: false,
       },
-    });
-
-    if (!transaction.checkout?.url) {
-      throw new Error('Paddle did not return a checkout URL.');
-    }
+    );
 
     return {
-      transactionId: transaction.id,
-      checkoutUrl: transaction.checkout.url,
+      message: 'Subscription cancellation has been reversed.',
     };
   }
 }

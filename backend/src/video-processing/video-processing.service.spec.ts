@@ -5,9 +5,9 @@ function createHarness(sourceExists: boolean) {
   const events: string[] = [];
 
   const tx = {
-    $queryRaw: vi.fn().mockImplementation(async () => {
+    $executeRaw: vi.fn().mockImplementation(async () => {
       events.push('lock');
-      return [];
+      return 1;
     }),
     subscription: {
       findUnique: vi.fn().mockImplementation(async () => {
@@ -39,8 +39,9 @@ function createHarness(sourceExists: boolean) {
   };
 
   const prisma = {
-    $transaction: vi.fn(async (callback: (transaction: typeof tx) => Promise<unknown>) =>
-      callback(tx),
+    $transaction: vi.fn(
+      async (callback: (transaction: typeof tx) => Promise<unknown>) =>
+        callback(tx),
     ),
   };
 
@@ -64,6 +65,7 @@ function createHarness(sourceExists: boolean) {
       createVideoWithReservation: (
         accountId: string,
         sourceKey: string,
+        originalFileName: string,
         prompt: string,
         durationSeconds: number,
         fileSizeBytes: number,
@@ -81,10 +83,17 @@ describe('VideoProcessingService source locking', () => {
     const { reserve, tx, storage, events } = createHarness(false);
 
     await expect(
-      reserve('account-001', sourceKey, 'Find interesting moments', 60, 1024),
+      reserve(
+        'account-001',
+        sourceKey,
+        'source.mp4',
+        'Find interesting moments',
+        60,
+        1024,
+      ),
     ).rejects.toThrow('Uploaded video not found in storage');
 
-    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.$executeRaw).toHaveBeenCalledOnce();
     expect(storage.fileExists).toHaveBeenCalledWith(sourceKey);
 
     expect(events).toEqual(['lock', 'fileExists']);
@@ -98,10 +107,17 @@ describe('VideoProcessingService source locking', () => {
     const { reserve, tx, storage, events } = createHarness(true);
 
     await expect(
-      reserve('account-001', sourceKey, 'Find interesting moments', 60, 1024),
+      reserve(
+        'account-001',
+        sourceKey,
+        'source.mp4',
+        'Find interesting moments',
+        60,
+        1024,
+      ),
     ).resolves.toEqual({ id: 'test-video-001' });
 
-    expect(tx.$queryRaw).toHaveBeenCalledOnce();
+    expect(tx.$executeRaw).toHaveBeenCalledOnce();
     expect(storage.fileExists).toHaveBeenCalledWith(sourceKey);
 
     expect(events.indexOf('lock')).toBeLessThan(events.indexOf('fileExists'));

@@ -4,19 +4,19 @@ import { BullModule } from '@nestjs/bullmq';
 import { AuthModule } from '../auth/auth.module.js';
 import { SubscriptionController } from './subscription.controller.js';
 import { SubscriptionService } from './subscription.service.js';
-import { PaddleService } from './paddle/paddle.service.js';
-import { PaddleWebhookController } from './paddle/paddle-webhook.controller.js';
-import { PaddleWebhookProcessor } from '../workers/processors/paddle-webhook.processor.js';
+import { PolarService } from './polar/polar.service.js';
+import { PolarWebhookController } from './polar/polar-webhook.controller.js';
+import { PolarWebhookProcessor } from '../workers/processors/polar-webhook.processor.js';
 
 @Module({
   imports: [
     AuthModule,
     BullModule.registerQueue({
-      name: 'paddle-webhooks',
+      name: 'polar-webhooks',
     }),
   ],
-  controllers: [SubscriptionController, PaddleWebhookController],
-  providers: [SubscriptionService, PaddleService, PaddleWebhookProcessor],
-  exports: [SubscriptionService, PaddleService],
+  controllers: [SubscriptionController, PolarWebhookController],
+  providers: [SubscriptionService, PolarService, PolarWebhookProcessor],
+  exports: [SubscriptionService, PolarService],
 })
 export class SubscriptionModule {}

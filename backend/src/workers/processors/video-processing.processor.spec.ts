@@ -18,6 +18,7 @@ describe('VideoProcessingProcessor', () => {
       {} as never,
       prisma as never,
       {} as never,
+      {} as never,
     );
 
     const job = {
@@ -62,6 +63,7 @@ describe('VideoProcessingProcessor', () => {
       {} as never,
       {} as never,
       prisma as never,
+      {} as never,
       {} as never,
     );
 
@@ -181,6 +183,7 @@ describe('VideoProcessingProcessor', () => {
       clipSelection as never,
       prisma as never,
       deepgram as never,
+      {} as never,
     );
 
     const job = {

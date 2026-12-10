@@ -47,10 +47,17 @@ function formatUploadSize(bytes: number) {
   return `${Math.round(bytes / 1024 ** 2)} MB`;
 }
 
+function formatDate(date: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    dateStyle: "long",
+  }).format(new Date(date));
+}
+
 export default function Pricing() {
   const router = useRouter();
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
@@ -66,8 +73,30 @@ export default function Pricing() {
     isError: isSubscriptionError,
   } = useMySubscription(isAuthenticated);
 
-  const { isCanceling, cancelError, cancelData, resetCancel, cancel } =
-    useSubscriptionActions();
+  const {
+    checkout,
+    isCheckingOut,
+    checkoutPlanCode,
+    checkoutError,
+
+    upgrade,
+    isUpgrading,
+    upgradeError,
+
+    cancel,
+    isCanceling,
+    cancelError,
+    cancelData,
+    resetCancel,
+
+    downgrade,
+    isDowngrading,
+    downgradeError,
+
+    undoCancellation,
+    isUndoingCancellation,
+    undoCancellationError,
+  } = useSubscriptionActions();
 
   const currentPlanCode = accountSubscription?.plan.code;
   const subscription = accountSubscription?.subscription;
@@ -125,7 +154,44 @@ export default function Pricing() {
     subscription?.status === "ACTIVE" &&
     !subscription.cancelAtPeriodEnd;
 
-  const cancelMessage = getErrorMessage(cancelError);
+  const canUndoCancellation =
+    isAuthenticated &&
+    subscription?.status === "ACTIVE" &&
+    subscription.cancelAtPeriodEnd;
+
+  const actionError =
+    getErrorMessage(checkoutError) ??
+    getErrorMessage(upgradeError) ??
+    getErrorMessage(downgradeError) ??
+    getErrorMessage(undoCancellationError) ??
+    getErrorMessage(cancelError);
+
+  const handleUpgrade = () => {
+    setActionMessage(null);
+    upgrade(undefined, {
+      onSuccess: () => {
+        setActionMessage("Your upgrade has been submitted successfully.");
+      },
+    });
+  };
+
+  const handleDowngrade = () => {
+    setActionMessage(null);
+    downgrade(undefined, {
+      onSuccess: () => {
+        setActionMessage("Your downgrade has been scheduled.");
+      },
+    });
+  };
+
+  const handleUndoCancellation = () => {
+    setActionMessage(null);
+    undoCancellation(undefined, {
+      onSuccess: () => {
+        setActionMessage("Your subscription cancellation has been reversed.");
+      },
+    });
+  };
 
   return (
     <>
@@ -163,6 +229,22 @@ export default function Pricing() {
                 : 0;
 
             const isPaidPlan = plan.code === "STARTER" || plan.code === "PRO";
+
+            const isCheckoutLoading =
+              isCheckingOut && checkoutPlanCode === plan.code;
+
+            const isUpgradeTarget =
+              isAuthenticated &&
+              currentPlanCode === "STARTER" &&
+              plan.code === "PRO";
+
+            const isDowngradeTarget =
+              isAuthenticated &&
+              currentPlanCode === "PRO" &&
+              plan.code === "STARTER";
+
+            const downgradeScheduled =
+              subscription?.pendingPlan?.code === "STARTER";
 
             return (
               <div
@@ -246,6 +328,21 @@ export default function Pricing() {
                         </div>
                       </div>
 
+                      {subscription?.pendingPlan &&
+                        subscription.pendingPlanEffectiveAt && (
+                          <div className="rounded-lg bg-amber-50 p-3 text-center">
+                            <p className="text-sm font-semibold text-amber-800">
+                              Plan change scheduled
+                            </p>
+
+                            <p className="mt-1 text-xs text-amber-700">
+                              Your plan will change to{" "}
+                              {subscription.pendingPlan.name} on{" "}
+                              {formatDate(subscription.pendingPlanEffectiveAt)}.
+                            </p>
+                          </div>
+                        )}
+
                       {canCancel && (
                         <button
                           type="button"
@@ -257,6 +354,19 @@ export default function Pricing() {
                         </button>
                       )}
 
+                      {canUndoCancellation && (
+                        <button
+                          type="button"
+                          disabled={isUndoingCancellation}
+                          onClick={handleUndoCancellation}
+                          className="button-color button-hover-color w-full rounded-lg px-4 py-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isUndoingCancellation
+                            ? "Restoring subscription..."
+                            : "Undo cancellation"}
+                        </button>
+                      )}
+
                       {subscription?.cancelAtPeriodEnd && (
                         <div className="rounded-lg bg-amber-50 p-3 text-center">
                           <p className="text-sm font-semibold text-amber-800">
@@ -265,28 +375,10 @@ export default function Pricing() {
 
                           <p className="mt-1 text-xs text-amber-700">
                             Your paid access ends on{" "}
-                            {new Intl.DateTimeFormat("en-US", {
-                              dateStyle: "long",
-                            }).format(new Date(subscription.currentPeriodEnd))}
-                            .
+                            {formatDate(subscription.currentPeriodEnd)}.
                           </p>
                         </div>
                       )}
-                    </div>
-                  ) : isPaidPlan ? (
-                    <div className="space-y-3">
-                      <button
-                        type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="w-full cursor-not-allowed rounded-lg border border-color px-4 py-3 font-medium text-gray-500 opacity-70"
-                      >
-                        Available Soon
-                      </button>
-
-                      <p className="secondary-text-color text-center text-xs">
-                        Paid subscriptions are coming soon.
-                      </p>
                     </div>
                   ) : !isAuthenticated ? (
                     <button
@@ -296,6 +388,60 @@ export default function Pricing() {
                     >
                       Get started
                     </button>
+                  ) : isPaidPlan && currentPlanCode === "FREE" ? (
+                    <button
+                      type="button"
+                      disabled={isCheckingOut}
+                      onClick={() => checkout(plan.code as "STARTER" | "PRO")}
+                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isCheckoutLoading
+                        ? "Opening checkout..."
+                        : `Choose ${plan.name}`}
+                    </button>
+                  ) : isUpgradeTarget ? (
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        disabled={
+                          isUpgrading ||
+                          subscription?.cancelAtPeriodEnd === true
+                        }
+                        onClick={handleUpgrade}
+                        className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isUpgrading ? "Upgrading..." : "Upgrade to Pro"}
+                      </button>
+
+                      <p className="secondary-text-color text-center text-xs">
+                        Upgrade now with prorated billing.
+                      </p>
+                    </div>
+                  ) : isDowngradeTarget ? (
+                    <div className="space-y-3">
+                      <button
+                        type="button"
+                        disabled={
+                          isDowngrading ||
+                          downgradeScheduled ||
+                          subscription?.cancelAtPeriodEnd === true
+                        }
+                        onClick={handleDowngrade}
+                        className="w-full rounded-lg border border-color px-4 py-3 font-medium transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isDowngrading
+                          ? "Scheduling..."
+                          : downgradeScheduled
+                            ? "Downgrade scheduled"
+                            : "Switch to Starter"}
+                      </button>
+
+                      <p className="secondary-text-color text-center text-xs">
+                        {downgradeScheduled
+                          ? "Your scheduled plan change is shown on your current plan."
+                          : "Your Pro access continues until the current billing period ends."}
+                      </p>
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -305,14 +451,16 @@ export default function Pricing() {
 
         {isAuthenticated && currentPlanCode === "PRO" && (
           <p className="secondary-text-color mt-8 text-center text-sm">
-            Your existing subscription remains active according to its billing
-            period and cancellation status.
+            Your Pro subscription remains active according to its billing period
+            and scheduled changes.
           </p>
         )}
 
         <div className="mt-8 space-y-2 text-center">
-          {cancelMessage && (
-            <p className="text-sm text-red-600">{cancelMessage}</p>
+          {actionError && <p className="text-sm text-red-600">{actionError}</p>}
+
+          {actionMessage && !actionError && (
+            <p className="text-sm text-green-600">{actionMessage}</p>
           )}
         </div>
       </section>
@@ -323,7 +471,7 @@ export default function Pricing() {
         isCanceling={isCanceling}
         message={cancelData?.message ?? null}
         effectiveAt={cancelData?.effectiveAt ?? null}
-        error={cancelMessage}
+        error={getErrorMessage(cancelError)}
         onClose={handleCloseCancelModal}
         onConfirm={() => cancel()}
       />

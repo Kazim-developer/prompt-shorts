@@ -4,11 +4,11 @@ import { BullModule } from '@nestjs/bullmq';
 
 import { VideoProcessingProcessor } from './processors/video-processing.processor.js';
 import { VideoCleanupProcessor } from './processors/video-cleanup.processor.js';
-import { PaddleWebhookProcessor } from './processors/paddle-webhook.processor.js';
+import { PolarWebhookProcessor } from './processors/polar-webhook.processor.js';
 import { EmailProcessor } from './processors/email.processor.js';
 
 import { VideoCleanupScheduler } from './schedulers/video-cleanup.scheduler.js';
-import { PaddleWebhookRecoveryScheduler } from './schedulers/paddle-webhook-recovery.scheduler.js';
+import { PolarWebhookRecoveryScheduler } from './schedulers/polar-webhook-recovery.scheduler.js';
 
 import { StorageModule } from '../storage/storage.module.js';
 import { MediaModule } from '../media/media.module.js';
@@ -54,7 +54,7 @@ import { validateEnvironment } from '../config/env.validation.js';
 
     BullModule.registerQueue({ name: 'video-processing' }),
     BullModule.registerQueue({ name: 'video-cleanup' }),
-    BullModule.registerQueue({ name: 'paddle-webhooks' }),
+    BullModule.registerQueue({ name: 'polar-webhooks' }),
     BullModule.registerQueue({ name: 'email' }),
 
     StorageModule,
@@ -71,8 +71,8 @@ import { validateEnvironment } from '../config/env.validation.js';
     VideoCleanupService,
     VideoCleanupProcessor,
     VideoCleanupScheduler,
-    PaddleWebhookProcessor,
-    PaddleWebhookRecoveryScheduler,
+    PolarWebhookProcessor,
+    PolarWebhookRecoveryScheduler,
     EmailProcessor,
   ],
 })

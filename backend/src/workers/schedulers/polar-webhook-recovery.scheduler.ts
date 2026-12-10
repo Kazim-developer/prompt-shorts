@@ -3,22 +3,22 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 
 @Injectable()
-export class PaddleWebhookRecoveryScheduler implements OnModuleInit {
-  private readonly logger = new Logger(PaddleWebhookRecoveryScheduler.name);
+export class PolarWebhookRecoveryScheduler implements OnModuleInit {
+  private readonly logger = new Logger(PolarWebhookRecoveryScheduler.name);
 
   constructor(
-    @InjectQueue('paddle-webhooks')
+    @InjectQueue('polar-webhooks')
     private readonly webhookQueue: Queue,
   ) {}
 
   async onModuleInit(): Promise<void> {
     await this.webhookQueue.upsertJobScheduler(
-      'recover-paddle-webhooks-every-5-minutes',
+      'recover-polar-webhooks-every-5-minutes',
       {
         every: 5 * 60 * 1000,
       },
       {
-        name: 'recover-paddle-webhooks',
+        name: 'recover-polar-webhooks',
         data: {},
         opts: {
           attempts: 3,
@@ -32,6 +32,6 @@ export class PaddleWebhookRecoveryScheduler implements OnModuleInit {
       },
     );
 
-    this.logger.log('Paddle webhook recovery scheduled every 5 minutes.');
+    this.logger.log('Polar webhook recovery scheduled every 5 minutes.');
   }
 }

@@ -4,49 +4,46 @@ import { Job, Queue } from 'bullmq';
 import { PrismaService } from '../../database/prisma.service.js';
 import { SubscriptionService } from '../../subscription/subscription.service.js';
 
-import { MAX_WEBHOOK_ATTEMPTS } from '../../subscription/paddle/paddle-webhook.constants.js';
+import { MAX_WEBHOOK_ATTEMPTS } from '../../subscription/polar/polar-webhook.constants.js';
 import { Logger } from '@nestjs/common';
 
-interface PaddleSubscriptionPayload {
+interface PolarSubscriptionPayload {
   id: string;
   status: string;
   customer_id: string;
   created_at: string;
-  custom_data: {
-    accountId?: string;
-  } | null;
-  current_billing_period: {
-    starts_at: string;
-    ends_at: string;
-  } | null;
-  items: {
-    price: {
-      id: string;
-    };
-  }[];
-  scheduled_change: {
-    action: string;
-  } | null;
+  product_id: string;
+  current_period_start: string;
+  current_period_end: string;
+  cancel_at_period_end: boolean;
   canceled_at: string | null;
+  pending_update?: {
+    product_id: string | null;
+    applies_at: string;
+  } | null;
+  customer: {
+    id: string;
+    external_id?: string | null;
+  };
 }
 
-@Processor('paddle-webhooks', {
+@Processor('polar-webhooks', {
   concurrency: 5,
 })
-export class PaddleWebhookProcessor extends WorkerHost {
-  private readonly logger = new Logger(PaddleWebhookProcessor.name);
+export class PolarWebhookProcessor extends WorkerHost {
+  private readonly logger = new Logger(PolarWebhookProcessor.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptionService: SubscriptionService,
-    @InjectQueue('paddle-webhooks')
+    @InjectQueue('polar-webhooks')
     private readonly webhookQueue: Queue,
   ) {
     super();
   }
 
   async process(job: Job<{ eventId?: string }>): Promise<void> {
-    if (job.name === 'recover-paddle-webhooks') {
+    if (job.name === 'recover-polar-webhooks') {
       await this.recoverWebhooks();
       return;
     }
@@ -97,7 +94,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
       return;
     }
 
-    this.logger.log('Processing Paddle webhook:', {
+    this.logger.log('Processing Polar webhook:', {
       eventId: event.eventId,
       eventType: event.eventType,
       attempt: job.attemptsMade + 1,
@@ -123,25 +120,30 @@ export class PaddleWebhookProcessor extends WorkerHost {
       switch (event.eventType) {
         case 'subscription.created':
         case 'subscription.updated':
-        case 'subscription.canceled': {
-          await this.subscriptionService.provisionPaddleSubscription(
-            payload.data as PaddleSubscriptionPayload,
+        case 'subscription.active':
+        case 'subscription.canceled':
+        case 'subscription.uncanceled':
+        case 'subscription.revoked':
+        case 'subscription.past_due': {
+          await this.subscriptionService.provisionPolarSubscription(
+            payload.data as PolarSubscriptionPayload,
             event.occurredAt,
           );
           break;
         }
 
-        case 'transaction.created': {
-          this.logger.log('Paddle transaction created:', {
-            eventId: event.eventId,
-          });
-          break;
-        }
-
-        case 'transaction.completed':
+        case 'order.created':
+        case 'order.updated':
+        case 'order.paid':
+        case 'order.refunded':
+        case 'checkout.created':
+        case 'checkout.updated':
+        case 'checkout.expired':
         case 'customer.created':
-        case 'customer.updated': {
-          this.logger.log('Paddle event acknowledged:', {
+        case 'customer.updated':
+        case 'customer.deleted':
+        case 'customer.state_changed': {
+          this.logger.log('Polar event acknowledged:', {
             eventId: event.eventId,
             eventType: event.eventType,
           });
@@ -150,7 +152,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
 
         default:
           throw new Error(
-            `Unsupported Paddle webhook event: ${event.eventType}`,
+            `Unsupported Polar webhook event: ${event.eventType}`,
           );
       }
 
@@ -176,7 +178,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
         return;
       }
 
-      this.logger.log('Paddle webhook processed successfully:', event.eventId);
+      this.logger.log('Polar webhook processed successfully:', event.eventId);
     } catch (error) {
       const message =
         error instanceof Error
@@ -197,7 +199,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
       });
 
       this.logger.error(
-        `Paddle webhook processing failed | eventId=${event.eventId} | eventType=${event.eventType} | error=${message}`,
+        `Polar webhook processing failed | eventId=${event.eventId} | eventType=${event.eventType} | error=${message}`,
       );
 
       throw error;
@@ -333,7 +335,7 @@ export class PaddleWebhookProcessor extends WorkerHost {
       recovered++;
     }
 
-    this.logger.log('Paddle webhook recovery completed:', {
+    this.logger.log('Polar webhook recovery completed:', {
       checked: events.length,
       recovered,
     });

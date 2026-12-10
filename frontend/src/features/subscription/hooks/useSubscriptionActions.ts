@@ -5,6 +5,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   cancelSubscription,
   createCheckout,
+  downgradeSubscription,
+  undoCancellation,
   upgradeSubscription,
 } from "../api/subscription.api";
 import { subscriptionKeys } from "./useSubscription";
@@ -51,6 +53,24 @@ export function useSubscriptionActions() {
     },
   });
 
+  const downgradeMutation = useMutation({
+    mutationFn: downgradeSubscription,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: subscriptionKeys.me(),
+      });
+    },
+  });
+
+  const undoCancellationMutation = useMutation({
+    mutationFn: undoCancellation,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: subscriptionKeys.me(),
+      });
+    },
+  });
+
   const cancelMutation = useMutation({
     mutationFn: cancelSubscription,
     onSuccess: async () => {
@@ -76,5 +96,13 @@ export function useSubscriptionActions() {
 
     cancelData: cancelMutation.data,
     resetCancel: cancelMutation.reset,
+
+    downgrade: downgradeMutation.mutate,
+    isDowngrading: downgradeMutation.isPending,
+    downgradeError: downgradeMutation.error,
+
+    undoCancellation: undoCancellationMutation.mutate,
+    isUndoingCancellation: undoCancellationMutation.isPending,
+    undoCancellationError: undoCancellationMutation.error,
   };
 }

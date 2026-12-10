@@ -57,9 +57,9 @@ export const envSchema = z.looseObject({
   RESEND_API_KEY: z.string().min(1),
   NO_REPLY_EMAIL: z.email(),
 
-  PADDLE_API_KEY: z.string().min(1),
-  PADDLE_WEBHOOK_SECRET: z.string().min(1),
-  PADDLE_ENVIRONMENT: z.enum(['sandbox', 'production']).default('production'),
+  POLAR_ACCESS_TOKEN: z.string().min(1),
+  POLAR_WEBHOOK_SECRET: z.string().min(1),
+  POLAR_ENVIRONMENT: z.enum(['sandbox', 'production']).default('production'),
 
   FFMPEG_HW_ACCELERATION: z.enum(['auto', 'vaapi', 'cpu']).optional(),
 

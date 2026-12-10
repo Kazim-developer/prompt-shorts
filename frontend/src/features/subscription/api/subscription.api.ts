@@ -33,3 +33,14 @@ export function cancelSubscription() {
     {},
   );
 }
+
+export function downgradeSubscription() {
+  return postData<Record<string, never>, unknown>("subscription/downgrade", {});
+}
+
+export function undoCancellation() {
+  return postData<Record<string, never>, unknown>(
+    "subscription/undo-cancellation",
+    {},
+  );
+}

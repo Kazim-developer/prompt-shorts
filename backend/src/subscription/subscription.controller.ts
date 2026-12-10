@@ -38,4 +38,16 @@ export class SubscriptionController {
   upgradeSubscription(@Req() request: AuthenticatedRequest) {
     return this.subscriptionService.upgradeSubscription(request.user!.id);
   }
+
+  @Post('downgrade')
+  @UseGuards(AuthGuard)
+  downgradeSubscription(@Req() request: AuthenticatedRequest) {
+    return this.subscriptionService.downgradeSubscription(request.user!.id);
+  }
+
+  @Post('undo-cancellation')
+  @UseGuards(AuthGuard)
+  undoCancellation(@Req() request: AuthenticatedRequest) {
+    return this.subscriptionService.undoCancellation(request.user!.id);
+  }
 }
