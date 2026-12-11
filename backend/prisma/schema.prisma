@@ -18,9 +18,9 @@ enum AccountRole {
 }
 
 model Account {
-  id              String    @id @default(uuid())
-  email String @unique
-  role AccountRole @default(USER)
+  id              String      @id @default(uuid())
+  email           String      @unique
+  role            AccountRole @default(USER)
   name            String?
   emailVerifiedAt DateTime?
 
@@ -103,12 +103,13 @@ model Video {
   accountId String
   account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
-  sourceKey    String
+  sourceKey        String
+  sourceHash       String?
   originalFileName String?
-  prompt       String
-  status       VideoStatus   @default(PENDING)
-  clips        Clip[]
-  usageRecords UsageRecord[]
+  prompt           String
+  status           VideoStatus   @default(PENDING)
+  clips            Clip[]
+  usageRecords     UsageRecord[]
 
   expiresAt                DateTime?
   processingStartedAt      DateTime?
@@ -122,7 +123,29 @@ model Video {
   updatedAt                DateTime  @updatedAt
 
   @@index([accountId])
+  @@index([sourceHash])
   @@map("videos")
+}
+
+enum TranscriptCacheStatus {
+  PROCESSING
+  READY
+}
+
+model TranscriptCache {
+  id              String                @id @default(cuid())
+  sourceHash      String                @unique
+  status          TranscriptCacheStatus @default(PROCESSING)
+  words           Json?
+  sourceDuration  Float?
+  processingToken String?
+  leaseExpiresAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, leaseExpiresAt])
+  @@map("transcript_cache")
 }
 
 enum ClipStatus {
@@ -179,7 +202,7 @@ model SubscriptionPlan {
 
   polarProductId String? @unique
 
-  subscriptions Subscription[]
+  subscriptions        Subscription[]
   pendingSubscriptions Subscription[] @relation("PendingPlan")
 
   createdAt DateTime @default(now())
@@ -195,7 +218,7 @@ model Subscription {
 
   status SubscriptionStatus @default(ACTIVE)
 
-  polarSubscriptionId String @unique
+  polarSubscriptionId String  @unique
   polarCustomerId     String?
 
   polarSubscriptionCreatedAt DateTime?
@@ -211,8 +234,8 @@ model Subscription {
   pendingPlanId          String?
   pendingPlanEffectiveAt DateTime?
 
-  account Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  plan    SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  account     Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  plan        SubscriptionPlan  @relation(fields: [planId], references: [id], onDelete: Restrict)
   pendingPlan SubscriptionPlan? @relation("PendingPlan", fields: [pendingPlanId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())

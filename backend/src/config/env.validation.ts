@@ -61,6 +61,9 @@ export const envSchema = z.looseObject({
   POLAR_WEBHOOK_SECRET: z.string().min(1),
   POLAR_ENVIRONMENT: z.enum(['sandbox', 'production']).default('production'),
 
+  POLAR_STARTER_PRODUCT_ID: z.string().min(1),
+  POLAR_PRO_PRODUCT_ID: z.string().min(1),
+
   FFMPEG_HW_ACCELERATION: z.enum(['auto', 'vaapi', 'cpu']).optional(),
 
   FFMPEG_VAAPI_DEVICE: z.string().min(1).optional(),

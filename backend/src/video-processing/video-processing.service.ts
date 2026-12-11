@@ -8,7 +8,8 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../database/prisma.service.js';
 import { R2StorageService } from '../storage/r2-storage.service.js';
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { extname, join } from 'node:path';
 import { SubscriptionService } from '../subscription/subscription.service.js';
 import { MediaService } from '../media/media.service.js';
@@ -53,6 +54,8 @@ export class VideoProcessingService {
 
       await this.media.validateVideoIntegrity(inputPath);
 
+      const sourceHash = await this.calculateSourceHash(inputPath);
+
       const video = await this.createVideoWithReservation(
         accountId,
         sourceKey,
@@ -60,6 +63,7 @@ export class VideoProcessingService {
         prompt,
         metadata.durationSeconds,
         actualFileSizeBytes,
+        sourceHash,
       );
 
       const job = await this.videoQueue.add(
@@ -67,6 +71,7 @@ export class VideoProcessingService {
         {
           videoId: video.id,
           sourceKey,
+          sourceHash,
           prompt,
         },
         {
@@ -93,6 +98,16 @@ export class VideoProcessingService {
     }
   }
 
+  private async calculateSourceHash(filePath: string): Promise<string> {
+    const hash = createHash('sha256');
+
+    for await (const chunk of createReadStream(filePath)) {
+      hash.update(chunk);
+    }
+
+    return hash.digest('hex');
+  }
+
   private async createVideoWithReservation(
     accountId: string,
     sourceKey: string,
@@ -100,6 +115,7 @@ export class VideoProcessingService {
     prompt: string,
     durationSeconds: number,
     fileSizeBytes: number,
+    sourceHash: string,
   ) {
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       throw new BadRequestException('Invalid video duration');
@@ -210,6 +226,7 @@ export class VideoProcessingService {
               data: {
                 accountId,
                 sourceKey,
+                sourceHash,
                 originalFileName,
                 prompt,
                 status: 'PENDING',

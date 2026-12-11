@@ -8,14 +8,14 @@ function createTransactionMock(count: ReturnType<typeof vi.fn>) {
   return vi.fn(
     async (
       callback: (tx: {
-        $queryRaw: ReturnType<typeof vi.fn>;
+        $executeRaw: ReturnType<typeof vi.fn>;
         video: {
           count: typeof count;
         };
       }) => Promise<unknown>,
     ) =>
       callback({
-        $queryRaw: vi.fn().mockResolvedValue([]),
+        $executeRaw: vi.fn().mockResolvedValue(0),
         video: {
           count,
         },
@@ -72,6 +72,7 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       {} as Queue,
+      {} as Queue,
     );
 
     await service.cleanupOrphanedClipObjects();
@@ -118,6 +119,7 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       {} as Queue,
+      {} as Queue,
     );
 
     await service.cleanupOrphanedClipObjects();
@@ -138,6 +140,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: new Date(Date.now() + 60_000),
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -159,6 +162,9 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();
@@ -181,6 +187,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: new Date(Date.now() - 60_000),
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -204,6 +211,9 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();
@@ -230,6 +240,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: null,
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -251,11 +262,15 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();
 
     expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(prisma.$transaction.mock.calls[0][0]).toBeDefined();
     expect(count).toHaveBeenCalledWith({
       where: {
         sourceKey,
@@ -287,6 +302,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: null,
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -308,6 +324,9 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();
@@ -333,6 +352,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: null,
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -356,6 +376,9 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();
@@ -383,6 +406,7 @@ describe('VideoCleanupService', () => {
             expiresAt: new Date(),
             deletedAt: null,
             processingLeaseExpiresAt: null,
+            clips: [],
           },
         ]),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -404,6 +428,9 @@ describe('VideoCleanupService', () => {
       prisma as unknown as PrismaService,
       storage as unknown as R2StorageService,
       videoQueue as unknown as Queue,
+      {
+        getJobs: vi.fn().mockResolvedValue([]),
+      } as unknown as Queue,
     );
 
     await service.cleanupExpiredVideos();

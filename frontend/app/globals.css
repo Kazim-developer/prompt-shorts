@@ -162,7 +162,7 @@ h6 {
 ================================ */
 
 .center-section {
-  @apply w-[90%] max-w-[1000px] mx-auto;
+  @apply w-[90%] max-w-[1100px] mx-auto sm:w-[98%];
 }
 
 .model-container {

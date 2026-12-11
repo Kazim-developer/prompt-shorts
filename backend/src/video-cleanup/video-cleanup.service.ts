@@ -15,6 +15,9 @@ export class VideoCleanupService {
 
     @InjectQueue('video-processing')
     private readonly videoQueue: Queue,
+
+    @InjectQueue('clip-uploads')
+    private readonly clipUploadQueue: Queue,
   ) {}
 
   async findExpiredVideos() {
@@ -30,6 +33,14 @@ export class VideoCleanupService {
         expiresAt: true,
         deletedAt: true,
         processingLeaseExpiresAt: true,
+        clips: {
+          where: {
+            status: 'UPLOADING',
+          },
+          select: {
+            id: true,
+          },
+        },
       },
     });
   }
@@ -37,27 +48,40 @@ export class VideoCleanupService {
   private async isProcessingJobActive(
     videoId: string,
     processingLeaseExpiresAt: Date | null,
+    clipIds: string[],
   ): Promise<boolean> {
     if (processingLeaseExpiresAt && processingLeaseExpiresAt > new Date()) {
       return true;
     }
 
-    const job = await this.videoQueue.getJob(videoId);
+    const processingJob = await this.videoQueue.getJob(videoId);
 
-    if (!job) {
+    if (processingJob && (await processingJob.getState()) === 'active') {
+      return true;
+    }
+
+    if (clipIds.length === 0) {
       return false;
     }
 
-    const state = await job.getState();
+    const activeUploadJobs = await this.clipUploadQueue.getJobs(
+      ['active', 'waiting', 'delayed', 'waiting-children'],
+      0,
+      -1,
+    );
 
-    return state === 'active';
+    const uploadingClipIds = new Set(clipIds);
+
+    return activeUploadJobs.some((uploadJob) =>
+      uploadingClipIds.has(uploadJob.data.clipId),
+    );
   }
 
   private async deleteVideo(videoId: string, sourceKey: string): Promise<void> {
     await this.prisma.$transaction(
       async (tx) => {
         // Serialize cleanup and new extraction operations for this source.
-        await tx.$queryRaw`
+        await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(
           hashtextextended(${sourceKey}, 0)
         )
@@ -137,6 +161,7 @@ export class VideoCleanupService {
         const processing = await this.isProcessingJobActive(
           video.id,
           video.processingLeaseExpiresAt,
+          video.clips.map((clip) => clip.id),
         );
 
         if (processing) {

@@ -1,25 +1,20 @@
 import { Logger } from '@nestjs/common';
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job, DelayedError } from 'bullmq';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job, DelayedError, Queue } from 'bullmq';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setInterval, clearInterval } from 'node:timers';
+import { randomUUID } from 'node:crypto';
 
 import { R2StorageService } from '../../storage/r2-storage.service.js';
 import { MediaService } from '../../media/media.service.js';
-
-import { OpenAIService } from '../../openai/openai.service.js';
 import { ClipSelectionService } from '../../clip-selection/clip-selection.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { DeepgramService } from '../../deepgram/deepgram.service.js';
+import { SubscriptionService } from '../../subscription/subscription.service.js';
 
 import type { TranscriptionWord } from 'openai/resources/audio/transcriptions.mjs';
-import { writeFile } from 'node:fs/promises';
-
-import { setInterval, clearInterval } from 'node:timers';
-
-import { randomUUID } from 'node:crypto';
-import { SubscriptionService } from '../../subscription/subscription.service.js';
 
 type VideoProcessingCheckpoint = {
   transcription?: {
@@ -46,19 +41,265 @@ export class VideoProcessingProcessor extends WorkerHost {
   constructor(
     private readonly storage: R2StorageService,
     private readonly media: MediaService,
-    private readonly openAI: OpenAIService,
     private readonly clipSelection: ClipSelectionService,
     private readonly prisma: PrismaService,
     private readonly deepgram: DeepgramService,
+    @InjectQueue('clip-uploads')
+    private readonly clipUploadQueue: Queue,
     private readonly subscriptionService: SubscriptionService,
   ) {
     super();
+  }
+
+  private async getOrCreateTranscript(
+    sourceHash: string,
+    videoId: string,
+    inputPath: string,
+    audioPath: string,
+    sourceDuration: number,
+    assertVideoLease: () => Promise<void>,
+    legacyTranscript?: {
+      words: TranscriptionWord[];
+      sourceDuration: number;
+    },
+  ): Promise<{
+    words: TranscriptionWord[];
+    sourceDuration: number;
+  }> {
+    const cacheToken = randomUUID();
+    const leaseDurationMs = 2 * 60 * 1000;
+
+    let ownsCacheLease = false;
+
+    while (!ownsCacheLease) {
+      await assertVideoLease();
+
+      const existing = await this.prisma.transcriptCache.findUnique({
+        where: { sourceHash },
+      });
+
+      if (existing?.status === 'READY' && existing.words) {
+        const words = existing.words as unknown as TranscriptionWord[];
+
+        this.logger.log({
+          message: 'Reusing shared transcript cache.',
+          videoId,
+          wordCount: words.length,
+        });
+
+        return {
+          words,
+          sourceDuration: existing.sourceDuration ?? sourceDuration,
+        };
+      }
+
+      const now = new Date();
+      const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+
+      if (!existing) {
+        try {
+          await this.prisma.transcriptCache.create({
+            data: {
+              sourceHash,
+              status: 'PROCESSING',
+              processingToken: cacheToken,
+              leaseExpiresAt,
+            },
+          });
+
+          ownsCacheLease = true;
+        } catch (error) {
+          if ((error as { code?: string }).code !== 'P2002') {
+            throw error;
+          }
+        }
+
+        continue;
+      }
+
+      if (
+        existing.status === 'PROCESSING' &&
+        (!existing.leaseExpiresAt || existing.leaseExpiresAt <= now)
+      ) {
+        const claimed = await this.prisma.transcriptCache.updateMany({
+          where: {
+            sourceHash,
+            status: 'PROCESSING',
+            OR: [{ leaseExpiresAt: null }, { leaseExpiresAt: { lte: now } }],
+          },
+          data: {
+            processingToken: cacheToken,
+            leaseExpiresAt,
+          },
+        });
+
+        ownsCacheLease = claimed.count === 1;
+        continue;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+
+    this.logger.log({
+      message: 'Acquired transcript cache lease.',
+      videoId,
+    });
+
+    let heartbeatInProgress = false;
+
+    const cacheHeartbeat = setInterval(() => {
+      if (heartbeatInProgress) return;
+
+      heartbeatInProgress = true;
+
+      void this.prisma.transcriptCache
+        .updateMany({
+          where: {
+            sourceHash,
+            status: 'PROCESSING',
+            processingToken: cacheToken,
+          },
+          data: {
+            leaseExpiresAt: new Date(Date.now() + leaseDurationMs),
+          },
+        })
+        .catch((error) => {
+          this.logger.warn({
+            message: 'Transcript cache heartbeat renewal failed.',
+            videoId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        })
+        .finally(() => {
+          heartbeatInProgress = false;
+        });
+    }, 30_000);
+
+    try {
+      let words: TranscriptionWord[];
+      let transcriptDuration = sourceDuration;
+
+      if (legacyTranscript) {
+        words = legacyTranscript.words;
+        transcriptDuration = legacyTranscript.sourceDuration;
+
+        this.logger.log({
+          message: 'Migrating existing video transcript into shared cache.',
+          videoId,
+          wordCount: words.length,
+        });
+      } else {
+        this.logger.log({
+          message:
+            'No shared transcript found. Starting Deepgram transcription.',
+          videoId,
+        });
+
+        await this.media.extractAudio(inputPath, audioPath);
+
+        const deepgramTranscription =
+          await this.deepgram.transcribeAudio(audioPath);
+
+        if (!('results' in deepgramTranscription)) {
+          throw new Error('Deepgram did not return transcription results.');
+        }
+
+        const channel = deepgramTranscription.results.channels?.[0];
+        const alternative = channel?.alternatives?.[0];
+        const deepgramWords = alternative?.words;
+
+        if (!deepgramWords) {
+          throw new Error(
+            'Deepgram did not return any word-level transcription.',
+          );
+        }
+
+        words = deepgramWords.map((word) => {
+          if (word.start === undefined || word.end === undefined) {
+            throw new Error('Deepgram returned a word without timestamps.');
+          }
+
+          if (word.word === undefined) {
+            throw new Error('Deepgram returned a word without text.');
+          }
+
+          let text = word.word;
+
+          if (
+            'punctuated_word' in word &&
+            typeof word.punctuated_word === 'string'
+          ) {
+            text = word.punctuated_word;
+          }
+
+          return {
+            word: text,
+            start: word.start,
+            end: word.end,
+            speaker: word.speaker,
+            speakerConfidence: word.speaker_confidence,
+          };
+        });
+      }
+
+      await assertVideoLease();
+
+      const saved = await this.prisma.transcriptCache.updateMany({
+        where: {
+          sourceHash,
+          status: 'PROCESSING',
+          processingToken: cacheToken,
+          leaseExpiresAt: { gt: new Date() },
+        },
+        data: {
+          status: 'READY',
+          words: JSON.parse(JSON.stringify(words)),
+          sourceDuration: transcriptDuration,
+          processingToken: null,
+          leaseExpiresAt: null,
+        },
+      });
+
+      if (saved.count === 0) {
+        throw new Error(
+          `Transcript cache lease was lost before saving: ${sourceHash}`,
+        );
+      }
+
+      this.logger.log({
+        message: 'Shared transcript saved successfully.',
+        videoId,
+        wordCount: words.length,
+      });
+
+      return {
+        words,
+        sourceDuration: transcriptDuration,
+      };
+    } catch (error) {
+      await this.prisma.transcriptCache.updateMany({
+        where: {
+          sourceHash,
+          status: 'PROCESSING',
+          processingToken: cacheToken,
+        },
+        data: {
+          processingToken: null,
+          leaseExpiresAt: new Date(0),
+        },
+      });
+
+      throw error;
+    } finally {
+      clearInterval(cacheHeartbeat);
+    }
   }
 
   async process(
     job: Job<{
       videoId: string;
       sourceKey: string;
+      sourceHash: string;
       prompt: string;
     }>,
     token?: string,
@@ -73,11 +314,10 @@ export class VideoProcessingProcessor extends WorkerHost {
 
     const processingToken = randomUUID();
     let checkpoint: VideoProcessingCheckpoint = {};
+    let handedOffToClipUploads = false;
 
     const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
-
     const inputPath = join(workDir, 'source-video.mp4');
-
     const audioPath = join(workDir, 'audio.mp3');
 
     let leaseLost = false;
@@ -184,12 +424,63 @@ export class VideoProcessingProcessor extends WorkerHost {
           return;
         }
 
-        const now = new Date();
+        // A previous attempt may have successfully handed the video to
+        // clip uploads, then failed during its final completion check.
+        // Reconcile that state without acquiring another main-worker lease.
+        const alreadyHandedOff =
+          latestVideo.status === 'PROCESSING' &&
+          latestVideo.processingJobId === null &&
+          latestVideo.processingToken === null &&
+          latestVideo.processingLeaseExpiresAt === null;
+
+        if (alreadyHandedOff) {
+          const pendingClips = await this.prisma.clip.count({
+            where: {
+              videoId: job.data.videoId,
+              status: 'UPLOADING',
+            },
+          });
+
+          if (pendingClips === 0) {
+            const completion = await this.prisma.video.updateMany({
+              where: {
+                id: job.data.videoId,
+                status: 'PROCESSING',
+                processingJobId: null,
+                processingToken: null,
+                processingLeaseExpiresAt: null,
+                deletedAt: null,
+              },
+              data: {
+                status: 'COMPLETED',
+                processingEndedAt: new Date(),
+              },
+            });
+
+            if (completion.count === 1) {
+              this.logger.log({
+                message: 'Completed video during post-handoff reconciliation.',
+                videoId: job.data.videoId,
+              });
+            }
+          } else {
+            this.logger.log({
+              message:
+                'Video already handed off. Clip upload workers will finish processing.',
+              videoId: job.data.videoId,
+              pendingClips,
+            });
+          }
+
+          return;
+        }
+
+        const currentTime = new Date();
 
         if (
           latestVideo.status === 'PROCESSING' &&
           latestVideo.processingLeaseExpiresAt &&
-          latestVideo.processingLeaseExpiresAt > now
+          latestVideo.processingLeaseExpiresAt > currentTime
         ) {
           if (!token) {
             throw new Error('BullMQ lock token is unavailable.');
@@ -202,7 +493,6 @@ export class VideoProcessingProcessor extends WorkerHost {
           });
 
           await job.moveToDelayed(Date.now() + 30_000, token);
-
           throw new DelayedError();
         }
 
@@ -212,9 +502,7 @@ export class VideoProcessingProcessor extends WorkerHost {
       }
 
       heartbeat = setInterval(() => {
-        if (heartbeatInProgress) {
-          return;
-        }
+        if (heartbeatInProgress) return;
 
         heartbeatInProgress = true;
 
@@ -238,12 +526,14 @@ export class VideoProcessingProcessor extends WorkerHost {
 
             if (renewal.count === 0) {
               leaseLost = true;
+
               this.logger.error({
                 message: 'Processing lease lost.',
                 videoId: job.data.videoId,
                 jobId: job.id,
               });
-              clearInterval(heartbeat);
+
+              if (heartbeat) clearInterval(heartbeat);
             }
           } catch (error) {
             this.logger.warn({
@@ -263,7 +553,7 @@ export class VideoProcessingProcessor extends WorkerHost {
           throw new Error(`Processing lease lost: ${job.data.videoId}`);
         }
 
-        const video = await this.prisma.video.findFirst({
+        const ownedVideo = await this.prisma.video.findFirst({
           where: {
             id: job.data.videoId,
             status: 'PROCESSING',
@@ -279,7 +569,7 @@ export class VideoProcessingProcessor extends WorkerHost {
           },
         });
 
-        if (!video) {
+        if (!ownedVideo) {
           leaseLost = true;
           throw new Error(
             `Processing lease no longer owned: ${job.data.videoId}`,
@@ -289,7 +579,7 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       await assertLeaseOwnership();
 
-      // 1. Download source video from R2
+      // 1. Download source video from R2.
       await this.storage.downloadFile(job.data.sourceKey, inputPath);
 
       this.logger.log({
@@ -297,7 +587,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         videoId: job.data.videoId,
       });
 
-      // 2. Inspect source video
+      // 2. Inspect source video.
       const sourceMetadata = await this.media.getVideoMetadata(inputPath);
 
       this.logger.log({
@@ -306,117 +596,19 @@ export class VideoProcessingProcessor extends WorkerHost {
         durationSeconds: sourceMetadata.durationSeconds,
       });
 
-      let words: TranscriptionWord[];
-
-      if (checkpoint.transcription) {
-        this.logger.log({
-          message: 'Restoring transcription from database checkpoint.',
-          videoId: job.data.videoId,
-          wordCount: checkpoint.transcription.words.length,
-        });
-
-        words = checkpoint.transcription.words;
-      } else {
-        this.logger.log({
-          message: 'No transcription checkpoint found. Starting transcription.',
-          videoId: job.data.videoId,
-        });
-
-        await this.media.extractAudio(inputPath, audioPath);
-        this.logger.log({
-          message: 'Audio extracted successfully.',
-          videoId: job.data.videoId,
-        });
-
-        const deepgramTranscription =
-          await this.deepgram.transcribeAudio(audioPath);
-
-        if (!('results' in deepgramTranscription)) {
-          throw new Error('Deepgram did not return transcription results.');
-        }
-
-        const channel = deepgramTranscription.results.channels?.[0];
-        const alternative = channel?.alternatives?.[0];
-        const deepgramWords = alternative?.words;
-
-        if (!deepgramWords) {
-          throw new Error(
-            'Deepgram did not return any word-level transcription.',
-          );
-        }
-
-        words = deepgramWords.map((word) => {
-          if (word.start === undefined || word.end === undefined) {
-            throw new Error('Deepgram returned a word without timestamps.');
-          }
-
-          if (word.word === undefined) {
-            throw new Error('Deepgram returned a word without text.');
-          }
-
-          let text = word.word;
-
-          if ('punctuated_word' in word) {
-            const punctuatedWord = word.punctuated_word;
-
-            if (typeof punctuatedWord === 'string') {
-              text = punctuatedWord;
-            }
-          }
-
-          return {
-            word: text,
-            start: word.start,
-            end: word.end,
-            speaker: word.speaker,
-            speakerConfidence: word.speaker_confidence,
-          };
-        });
-
-        checkpoint.transcription = {
-          words,
-          sourceDuration: sourceMetadata.durationSeconds,
-        };
-
-        const savedCheckpoint = await this.prisma.video.updateMany({
-          where: {
-            id: job.data.videoId,
-            status: 'PROCESSING',
-            processingJobId: String(job.id),
-            processingToken,
-            processingLeaseExpiresAt: {
-              gt: new Date(),
-            },
-            deletedAt: null,
-          },
-          data: {
-            processingCheckpoint: JSON.parse(JSON.stringify(checkpoint)),
-          },
-        });
-
-        if (savedCheckpoint.count === 0) {
-          throw new Error(
-            `Could not save transcription checkpoint because processing ownership was lost: ${job.data.videoId}`,
-          );
-        }
-
-        this.logger.log({
-          message: 'Transcription checkpoint saved successfully.',
-          videoId: job.data.videoId,
-          wordCount: words.length,
-        });
-      }
-
-      await mkdir(join(process.cwd(), 'vision/output'), {
-        recursive: true,
-      });
-
-      await writeFile(
-        join(process.cwd(), 'vision/output/transcription.json'),
-        JSON.stringify(words, null, 2),
+      const transcript = await this.getOrCreateTranscript(
+        job.data.sourceHash,
+        job.data.videoId,
+        inputPath,
+        audioPath,
+        sourceMetadata.durationSeconds,
+        assertLeaseOwnership,
+        checkpoint.transcription,
       );
 
-      let selection;
+      const words = transcript.words;
+
+      let selection: NonNullable<VideoProcessingCheckpoint['clipSelection']>;
 
       if (checkpoint.clipSelection) {
         this.logger.log({
@@ -435,8 +627,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         selection = await this.clipSelection.selectClips(
           job.data.prompt,
           words,
-          checkpoint.transcription?.sourceDuration ??
-            sourceMetadata.durationSeconds,
+          transcript.sourceDuration,
         );
 
         checkpoint.clipSelection = selection;
@@ -476,8 +667,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         clipCount: selection.clips.length,
       });
 
-      // 3. Extract and upload AI-selected clips
-
+      // 3. Complete immediately when AI finds no suitable clips.
       if (selection.clips.length === 0) {
         this.logger.warn({
           message: 'No suitable clips were found by AI.',
@@ -573,95 +763,15 @@ export class VideoProcessingProcessor extends WorkerHost {
         videoId: job.data.videoId,
       });
 
-      const existingClips = await this.prisma.clip.findMany({
-        where: {
-          videoId: job.data.videoId,
-        },
-        select: {
-          clipIndex: true,
-          title: true,
-          reason: true,
-          startTime: true,
-          endTime: true,
-          storageKey: true,
-          status: true,
-        },
-      });
-
+      // 4. Create clip records and enqueue independent upload jobs.
       for (const [index, clip] of selection.clips.entries()) {
         const clipNumber = index + 1;
 
         const clipKey = `videos/${job.data.videoId}/attempts/${processingToken}/clips/clip-${String(clipNumber).padStart(3, '0')}.mp4`;
 
-        const existingClip = existingClips.find(
-          (item) =>
-            item.clipIndex === clipNumber &&
-            item.title === clip.title &&
-            item.reason === clip.reason &&
-            item.startTime === clip.start &&
-            item.endTime === clip.end,
-        );
-
-        if (existingClip) {
-          const uploaded = await this.storage.fileExists(
-            existingClip.storageKey,
-          );
-
-          if (uploaded && existingClip.status === 'READY') {
-            this.logger.log({
-              message: 'Existing clip verified in R2. Skipping extraction.',
-              videoId: job.data.videoId,
-              clipNumber,
-            });
-
-            continue;
-          }
-        }
-
-        const clipOutputPath = join(
-          workDir,
-          `clip-${String(clipNumber).padStart(3, '0')}.mp4`,
-        );
-
-        this.logger.log({
-          message: 'Clip extraction started.',
-          videoId: job.data.videoId,
-          clipNumber,
-          startSeconds: clip.start,
-          endSeconds: clip.end,
-          durationSeconds: clip.end - clip.start,
-        });
-
-        const extractionStartedAt = Date.now();
-
-        await this.media.extractClip(
-          inputPath,
-          clipOutputPath,
-          clip.start,
-          clip.end,
-          cropTimeline,
-        );
-
-        this.logger.log({
-          message: 'Clip extraction completed.',
-          videoId: job.data.videoId,
-          clipNumber,
-          durationMs: Date.now() - extractionStartedAt,
-        });
-
-        const clipMetadata = await this.media.getVideoMetadata(clipOutputPath);
-
-        this.logger.log({
-          message: 'Clip metadata inspected.',
-          videoId: job.data.videoId,
-          clipNumber,
-          durationSeconds: clipMetadata.durationSeconds,
-        });
-
         await assertLeaseOwnership();
 
-        // Create or update the clip record before uploading.
-        await this.prisma.$transaction(async (tx) => {
+        const clipRecord = await this.prisma.$transaction(async (tx) => {
           const ownership = await tx.video.updateMany({
             where: {
               id: job.data.videoId,
@@ -685,7 +795,7 @@ export class VideoProcessingProcessor extends WorkerHost {
             );
           }
 
-          await tx.clip.upsert({
+          return tx.clip.upsert({
             where: {
               videoId_clipIndex: {
                 videoId: job.data.videoId,
@@ -712,108 +822,41 @@ export class VideoProcessingProcessor extends WorkerHost {
               storageKey: clipKey,
               status: 'UPLOADING',
             },
-          });
-        });
-
-        const fileReadStartedAt = Date.now();
-
-        const clipBuffer = await readFile(clipOutputPath);
-
-        this.logger.log({
-          message: 'Clip file read completed.',
-          videoId: job.data.videoId,
-          clipNumber,
-          durationMs: Date.now() - fileReadStartedAt,
-        });
-
-        await assertLeaseOwnership();
-
-        const uploadStartedAt = Date.now();
-
-        await this.storage.uploadFile(clipKey, clipBuffer, 'video/mp4');
-
-        this.logger.log({
-          message: 'Clip R2 upload completed.',
-          videoId: job.data.videoId,
-          clipNumber,
-          durationMs: Date.now() - uploadStartedAt,
-        });
-
-        this.logger.log({
-          message: 'Clip uploaded to R2.',
-          videoId: job.data.videoId,
-          clipNumber,
-        });
-
-        const verificationStartedAt = Date.now();
-
-        const uploaded = await this.storage.fileExists(clipKey);
-
-        this.logger.log({
-          message: 'Clip R2 verification completed.',
-          videoId: job.data.videoId,
-          clipNumber,
-          durationMs: Date.now() - verificationStartedAt,
-        });
-
-        if (!uploaded) {
-          throw new Error(`Clip ${clipNumber} upload verification failed.`);
-        }
-
-        this.logger.log({
-          message: 'Clip upload verified successfully.',
-          videoId: job.data.videoId,
-          clipNumber,
-        });
-
-        // Mark the clip READY only after R2 verification.
-        await this.prisma.$transaction(async (tx) => {
-          const ownership = await tx.video.updateMany({
-            where: {
-              id: job.data.videoId,
-              status: 'PROCESSING',
-              processingJobId: String(job.id),
-              processingToken,
-              processingLeaseExpiresAt: {
-                gt: new Date(),
-              },
-              deletedAt: null,
-            },
-            data: {
-              processingLeaseExpiresAt: new Date(Date.now() + 2 * 60 * 1000),
-            },
-          });
-
-          if (ownership.count === 0) {
-            leaseLost = true;
-            throw new Error(
-              `Processing ownership lost before marking clip ready: ${job.data.videoId}`,
-            );
-          }
-
-          await tx.clip.update({
-            where: {
-              videoId_clipIndex: {
-                videoId: job.data.videoId,
-                clipIndex: clipNumber,
-              },
-            },
-            data: {
-              status: 'READY',
+            select: {
+              id: true,
             },
           });
         });
 
+        await this.clipUploadQueue.add(
+          'upload-clip',
+          {
+            clipId: clipRecord.id,
+            expectedStorageKey: clipKey,
+          },
+          {
+            jobId: `${clipRecord.id}-${processingToken}`,
+            attempts: 3,
+            backoff: {
+              type: 'exponential',
+              delay: 5000,
+            },
+            removeOnComplete: 100,
+            removeOnFail: 500,
+          },
+        );
+
         this.logger.log({
-          message: 'Clip marked as READY.',
+          message: 'Clip upload job queued.',
           videoId: job.data.videoId,
+          clipId: clipRecord.id,
           clipNumber,
         });
       }
 
-      await assertLeaseOwnership();
-
-      const completion = await this.prisma.video.updateMany({
+      // 5. Release the main processing lease only after every upload job
+      // has been successfully enqueued.
+      const released = await this.prisma.video.updateMany({
         where: {
           id: job.data.videoId,
           status: 'PROCESSING',
@@ -825,25 +868,56 @@ export class VideoProcessingProcessor extends WorkerHost {
           deletedAt: null,
         },
         data: {
-          status: 'COMPLETED',
-          processingEndedAt: new Date(),
           processingJobId: null,
           processingToken: null,
           processingLeaseExpiresAt: null,
         },
       });
 
-      if (completion.count === 0) {
+      if (released.count === 0) {
         throw new Error(
-          `Could not complete video because processing ownership was lost: ${job.data.videoId}`,
+          `Could not release processing lease: ${job.data.videoId}`,
         );
       }
 
+      // From this point onward, clip-upload workers own completion.
+      // Never mark this video FAILED or refund its allowance if a later
+      // reconciliation query fails.
+      handedOffToClipUploads = true;
+
+      // Upload jobs may already have completed during the handoff.
+      // If this check fails, BullMQ retries the job. The retry detects
+      // the released lease and reconciles without reclaiming it.
+      const pendingClips = await this.prisma.clip.count({
+        where: {
+          videoId: job.data.videoId,
+          status: 'UPLOADING',
+        },
+      });
+
+      if (pendingClips === 0) {
+        await this.prisma.video.updateMany({
+          where: {
+            id: job.data.videoId,
+            status: 'PROCESSING',
+            processingJobId: null,
+            processingToken: null,
+            processingLeaseExpiresAt: null,
+            deletedAt: null,
+          },
+          data: {
+            status: 'COMPLETED',
+            processingEndedAt: new Date(),
+          },
+        });
+      }
+
       this.logger.log({
-        message: 'Video processing completed.',
+        message: 'Clip upload jobs queued. Main processing lease released.',
         videoId: job.data.videoId,
         jobId: job.id,
         clipCount: selection.clips.length,
+        pendingClips,
       });
     } catch (error) {
       if (error instanceof DelayedError) {
@@ -855,8 +929,16 @@ export class VideoProcessingProcessor extends WorkerHost {
         videoId: job.data.videoId,
         jobId: job.id,
         attempt: job.attemptsMade + 1,
+        handedOffToClipUploads,
         error: error instanceof Error ? error.message : String(error),
       });
+
+      // Once handed off, the clip-upload queue owns the remaining work.
+      // Do not mark FAILED, clear another worker's state, or refund usage.
+      // Throwing allows BullMQ to retry; the retry reconciles the handoff.
+      if (handedOffToClipUploads) {
+        throw error;
+      }
 
       const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
 
@@ -904,7 +986,6 @@ export class VideoProcessingProcessor extends WorkerHost {
         await heartbeatPromise;
       }
 
-      // 5. Clean up temporary files
       await rm(workDir, {
         recursive: true,
         force: true,

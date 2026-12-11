@@ -20,6 +20,7 @@ import { VideoCleanupService } from '../video-cleanup/video-cleanup.service.js';
 import { EmailModule } from '../email/email.module.js';
 import { SubscriptionModule } from '../subscription/subscription.module.js';
 import { validateEnvironment } from '../config/env.validation.js';
+import { ClipUploadProcessor } from './processors/clip-upload.processor.js';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { validateEnvironment } from '../config/env.validation.js';
     }),
 
     BullModule.registerQueue({ name: 'video-processing' }),
+    BullModule.registerQueue({ name: 'clip-uploads' }),
     BullModule.registerQueue({ name: 'video-cleanup' }),
     BullModule.registerQueue({ name: 'polar-webhooks' }),
     BullModule.registerQueue({ name: 'email' }),
@@ -68,12 +70,13 @@ import { validateEnvironment } from '../config/env.validation.js';
   ],
   providers: [
     VideoProcessingProcessor,
-    VideoCleanupService,
     VideoCleanupProcessor,
-    VideoCleanupScheduler,
     PolarWebhookProcessor,
-    PolarWebhookRecoveryScheduler,
     EmailProcessor,
+    ClipUploadProcessor,
+    VideoCleanupScheduler,
+    PolarWebhookRecoveryScheduler,
+    VideoCleanupService,
   ],
 })
 export class WorkerModule {}

@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
 import { toast } from "react-toastify";
+import { LoaderCircle } from "lucide-react";
 
 import GoogleButton from "./GoogleButton";
 import LineDivider from "./LineDivider";
@@ -20,6 +22,9 @@ type LoginResponse = {
   account: AuthUser;
   expiresAt: string;
 };
+
+const inputClass =
+  "w-full rounded-xl border border-color surface-background px-4 py-3 text-sm heading-color outline-none transition placeholder:text-gray-400 focus:border-[#6a4dff] focus:ring-4 focus:ring-[#6a4dff]/10";
 
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -85,69 +90,112 @@ export default function LoginForm() {
   };
 
   return (
-    <section className="login-form w-[80%] min-w-[300px] max-w-[500px] rounded-xl border p-5 m-5 shadow-md">
-      <h1 className="mb-6 text-center text-2xl font-medium">
-        Login with your account
-      </h1>
+    <section className="login-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
+      <div className="h-[3px] bg-gradient-to-r from-transparent via-[#6a4dff] to-transparent" />
 
-      <GoogleButton text="Login" />
+      <div className="p-6 sm:p-8">
+        {/* Brand */}
+        <div className="mb-7 flex justify-center">
+          <Link href="/" aria-label="PromptShorts home" className="inline-flex">
+            <Image
+              src="/assets/logo.png"
+              alt="PromptShorts"
+              width={200}
+              height={48}
+              priority
+              className="h-10 w-auto transition hover:opacity-80"
+            />
+          </Link>
+        </div>
 
-      <LineDivider />
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight heading-color">
+            Login with your account
+          </h1>
+          <p className="mt-2 text-sm secondary-text-color">
+            Welcome back. Pick up where you left off.
+          </p>
+        </div>
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
-        <input
-          {...register("email")}
-          ref={(element) => {
-            register("email").ref(element);
-            emailRef.current = element;
-          }}
-          type="email"
-          placeholder="Email"
-          autoComplete="email"
-          className="rounded-lg border border-gray-300 p-2 focus:border-black focus:outline-none"
-          required
-        />
+        <GoogleButton text="Login" />
 
-        <input
-          {...register("password")}
-          type={showPassword ? "text" : "password"}
-          placeholder="Password"
-          autoComplete="current-password"
-          className="rounded-lg border border-gray-300 p-2 focus:border-black focus:outline-none"
-          required
-        />
+        <LineDivider />
 
-        <ShowPasswordCheckbox
-          showPassword={showPassword}
-          setShowPassword={setShowPassword}
-        />
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
+          <input
+            {...register("email")}
+            ref={(element) => {
+              register("email").ref(element);
+              emailRef.current = element;
+            }}
+            type="email"
+            placeholder="Email"
+            autoComplete="email"
+            className={inputClass}
+            required
+          />
 
-        <Link href="/forgot-password" className="text-blue-800">
-          Forgot Password?
-        </Link>
+          <input
+            {...register("password")}
+            type={showPassword ? "text" : "password"}
+            placeholder="Password"
+            autoComplete="current-password"
+            className={inputClass}
+            required
+          />
 
-        <button
-          type="submit"
-          disabled={isPending}
-          className="cursor-pointer rounded-lg bg-black p-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isPending ? "Logging in..." : "Login"}
-        </button>
-      </form>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <ShowPasswordCheckbox
+              showPassword={showPassword}
+              setShowPassword={setShowPassword}
+            />
 
-      <p className="mt-4">
-        Don&apos;t have an account?{" "}
-        <Link href="/signup" className="text-blue-800">
-          Sign Up
-        </Link>
-      </p>
+            <Link
+              href="/forgot-password"
+              className="text-sm font-semibold text-[#6a4dff] hover:underline"
+            >
+              Forgot Password?
+            </Link>
+          </div>
 
-      <p className="mt-4">
-        Is Email not verified?{" "}
-        <Link href="/request-email-verification" className="text-blue-800">
-          Click here
-        </Link>
-      </p>
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6a4dff] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#6a4dff]/20 transition hover:bg-[#5638e8] hover:shadow-[#6a4dff]/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+          >
+            {isPending ? (
+              <>
+                <LoaderCircle size={17} className="animate-spin" />
+                Logging in...
+              </>
+            ) : (
+              "Login"
+            )}
+          </button>
+        </form>
+
+        <div className="mt-6 space-y-2 text-center text-sm secondary-text-color">
+          <p>
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/signup"
+              className="font-semibold text-[#6a4dff] hover:underline"
+            >
+              Sign Up
+            </Link>
+          </p>
+
+          <p>
+            Is Email not verified?{" "}
+            <Link
+              href="/request-email-verification"
+              className="font-semibold text-[#6a4dff] hover:underline"
+            >
+              Click here
+            </Link>
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "react-toastify";
+import { LoaderCircle } from "lucide-react";
 
 import GoogleButton from "./GoogleButton";
 import LineDivider from "./LineDivider";
@@ -21,6 +23,9 @@ type SignupResponse = {
   provider: "CREDENTIALS" | "GOOGLE";
   createdAt: string;
 };
+
+const inputClass =
+  "w-full rounded-xl border border-color surface-background px-4 py-3 text-sm heading-color outline-none transition placeholder:text-gray-400 focus:border-[#6a4dff] focus:ring-4 focus:ring-[#6a4dff]/10";
 
 export default function SignupForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -75,67 +80,100 @@ export default function SignupForm() {
   };
 
   return (
-    <section className="signup-form w-[80%] min-w-[300px] max-w-[500px] rounded-lg border p-5 m-5 shadow-md">
-      <h1 className="mb-6 text-center text-2xl font-medium">
-        Create your account
-      </h1>
+    <section className="signup-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
+      <div className="h-[3px] bg-gradient-to-r from-transparent via-[#6a4dff] to-transparent" />
 
-      <GoogleButton text="Sign up" />
+      <div className="p-6 sm:p-8">
+        {/* Brand */}
+        <div className="mb-7 flex justify-center">
+          <Link href="/" aria-label="PromptShorts home" className="inline-flex">
+            <Image
+              src="/assets/logo.png"
+              alt="PromptShorts"
+              width={200}
+              height={48}
+              priority
+              className="h-10 w-auto transition hover:opacity-80"
+            />
+          </Link>
+        </div>
 
-      <LineDivider />
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight heading-color">
+            Create your account
+          </h1>
+          <p className="mt-2 text-sm secondary-text-color">
+            Start turning your podcasts into vertical clips.
+          </p>
+        </div>
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
-        <input
-          {...register("name")}
-          ref={(element) => {
-            register("name").ref(element);
-            nameRef.current = element;
-          }}
-          type="text"
-          placeholder="Full name"
-          autoComplete="name"
-          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
-          required
-        />
+        <GoogleButton text="Sign up" />
 
-        <input
-          {...register("email")}
-          type="email"
-          placeholder="Email"
-          autoComplete="email"
-          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
-          required
-        />
+        <LineDivider />
 
-        <input
-          {...register("password")}
-          type={showPassword ? "text" : "password"}
-          placeholder="Password"
-          autoComplete="new-password"
-          className="rounded-lg border border-[#ccc] p-2 focus:border-black focus:outline-none"
-          required
-        />
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
+          <input
+            {...register("name")}
+            ref={(element) => {
+              register("name").ref(element);
+              nameRef.current = element;
+            }}
+            type="text"
+            placeholder="Full name"
+            autoComplete="name"
+            className={inputClass}
+            required
+          />
 
-        <ShowPasswordCheckbox
-          showPassword={showPassword}
-          setShowPassword={setShowPassword}
-        />
+          <input
+            {...register("email")}
+            type="email"
+            placeholder="Email"
+            autoComplete="email"
+            className={inputClass}
+            required
+          />
 
-        <button
-          type="submit"
-          disabled={isPending}
-          className="cursor-pointer rounded-lg bg-black p-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isPending ? "Creating account..." : "Sign Up"}
-        </button>
-      </form>
+          <input
+            {...register("password")}
+            type={showPassword ? "text" : "password"}
+            placeholder="Password"
+            autoComplete="new-password"
+            className={inputClass}
+            required
+          />
 
-      <p className="mt-4">
-        Already have an account?{" "}
-        <Link href="/login" className="text-blue-800">
-          Login
-        </Link>
-      </p>
+          <ShowPasswordCheckbox
+            showPassword={showPassword}
+            setShowPassword={setShowPassword}
+          />
+
+          <button
+            type="submit"
+            disabled={isPending}
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#6a4dff] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#6a4dff]/20 transition hover:bg-[#5638e8] hover:shadow-[#6a4dff]/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+          >
+            {isPending ? (
+              <>
+                <LoaderCircle size={17} className="animate-spin" />
+                Creating account...
+              </>
+            ) : (
+              "Sign Up"
+            )}
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-sm secondary-text-color">
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-[#6a4dff] hover:underline"
+          >
+            Login
+          </Link>
+        </p>
+      </div>
     </section>
   );
 }

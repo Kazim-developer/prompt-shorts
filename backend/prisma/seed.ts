@@ -1,3 +1,5 @@
+import 'dotenv/config';
+
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
   AccountRole,
@@ -5,13 +7,26 @@ import {
   PrismaClient,
 } from '../src/generated/prisma/client.js';
 import argon2 from 'argon2';
+import { z } from 'zod';
+import { envSchema } from '../src/config/env.validation.js';
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
+const seedEnvSchema = envSchema
+  .pick({
+    DATABASE_URL: true,
+    POLAR_STARTER_PRODUCT_ID: true,
+    POLAR_PRO_PRODUCT_ID: true,
+  })
+  .extend({
+    ADMIN_EMAIL: z.email(),
+    ADMIN_PASSWORD: z.string().min(1),
+  });
+
+const env = seedEnvSchema.parse(process.env);
+
 const ADMIN_NAME = 'Administrator';
 
 const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL!,
+  connectionString: env.DATABASE_URL,
 });
 
 const prisma = new PrismaClient({ adapter });
@@ -32,7 +47,7 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 300 * 60,
     maxUploadBytes: BigInt(2 * 1024 * 1024 * 1024),
-    polarProductId: process.env.POLAR_STARTER_PRODUCT_ID!,
+    polarProductId: env.POLAR_STARTER_PRODUCT_ID,
   },
   {
     code: 'PRO',
@@ -41,15 +56,11 @@ const plans = [
     currency: 'USD',
     monthlyProcessingSeconds: 1000 * 60,
     maxUploadBytes: BigInt(5 * 1024 * 1024 * 1024),
-    polarProductId: process.env.POLAR_PRO_PRODUCT_ID!,
+    polarProductId: env.POLAR_PRO_PRODUCT_ID,
   },
 ];
 
 async function main() {
-  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-    throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be configured.');
-  }
-
   for (const plan of plans) {
     await prisma.subscriptionPlan.upsert({
       where: { code: plan.code },
@@ -58,28 +69,28 @@ async function main() {
     });
   }
 
-  const passwordHash = await argon2.hash(ADMIN_PASSWORD, {
+  const passwordHash = await argon2.hash(env.ADMIN_PASSWORD, {
     type: argon2.argon2id,
   });
 
   await prisma.account.upsert({
     where: {
-      email: ADMIN_EMAIL,
+      email: env.ADMIN_EMAIL,
     },
     update: {
       name: ADMIN_NAME,
       role: AccountRole.ADMIN,
       provider: AuthProvider.CREDENTIALS,
-      providerAccountId: ADMIN_EMAIL,
+      providerAccountId: env.ADMIN_EMAIL,
       passwordHash,
       emailVerifiedAt: new Date(),
     },
     create: {
-      email: ADMIN_EMAIL,
+      email: env.ADMIN_EMAIL,
       name: ADMIN_NAME,
       role: AccountRole.ADMIN,
       provider: AuthProvider.CREDENTIALS,
-      providerAccountId: ADMIN_EMAIL,
+      providerAccountId: env.ADMIN_EMAIL,
       passwordHash,
       emailVerifiedAt: new Date(),
     },

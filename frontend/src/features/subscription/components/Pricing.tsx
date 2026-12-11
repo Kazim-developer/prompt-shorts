@@ -2,6 +2,13 @@
 
 import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 import {
@@ -53,11 +60,16 @@ function formatDate(date: string) {
   }).format(new Date(date));
 }
 
+const PRIMARY_BUTTON =
+  "w-full rounded-lg bg-[#6a4dff] px-4 py-3 font-medium text-white shadow-lg shadow-[#6a4dff]/20 transition hover:bg-[#5638e8] hover:shadow-[#6a4dff]/30 disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none";
+
 export default function Pricing() {
   const router = useRouter();
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  // Display-only: lets the user dismiss the current error banner
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
   const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
@@ -166,8 +178,12 @@ export default function Pricing() {
     getErrorMessage(undoCancellationError) ??
     getErrorMessage(cancelError);
 
+  const visibleError =
+    actionError && actionError !== dismissedError ? actionError : null;
+
   const handleUpgrade = () => {
     setActionMessage(null);
+    setDismissedError(null);
     upgrade(undefined, {
       onSuccess: () => {
         setActionMessage("Your upgrade has been submitted successfully.");
@@ -177,6 +193,7 @@ export default function Pricing() {
 
   const handleDowngrade = () => {
     setActionMessage(null);
+    setDismissedError(null);
     downgrade(undefined, {
       onSuccess: () => {
         setActionMessage("Your downgrade has been scheduled.");
@@ -186,6 +203,7 @@ export default function Pricing() {
 
   const handleUndoCancellation = () => {
     setActionMessage(null);
+    setDismissedError(null);
     undoCancellation(undefined, {
       onSuccess: () => {
         setActionMessage("Your subscription cancellation has been reversed.");
@@ -196,19 +214,67 @@ export default function Pricing() {
   return (
     <>
       <section className="center-section py-20">
-        <div className="mb-12 text-center">
-          <p className="mb-3 text-sm font-bold uppercase tracking-wider text-primary">
+        <div className="mb-10 text-center">
+          <p className="mb-3 text-sm font-bold uppercase tracking-wider text-[#6a4dff]">
             Pricing
           </p>
 
           <h1 className="heading-color mb-4 text-4xl font-medium sm:text-5xl">
-            Simple plans. Powerful clips.
+            Simple plans.{" "}
+            <span className="bg-gradient-to-r from-[#6a4dff] via-[#8b6dff] to-[#b49cff] bg-clip-text text-transparent">
+              Powerful clips.
+            </span>
           </h1>
 
           <p className="secondary-text-color mx-auto max-w-2xl text-lg">
             Choose the plan that fits your podcast workflow.
           </p>
         </div>
+
+        {/* Status banner — shown above the plans so it's seen immediately */}
+        {(visibleError || actionMessage) && (
+          <div
+            className="mx-auto mb-8 max-w-2xl"
+            role="status"
+            aria-live="polite"
+          >
+            {visibleError ? (
+              <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-3">
+                <AlertCircle
+                  size={18}
+                  className="mt-0.5 shrink-0 text-red-500"
+                />
+                <p className="flex-1 text-sm text-red-600">{visibleError}</p>
+                <button
+                  type="button"
+                  onClick={() => setDismissedError(visibleError)}
+                  aria-label="Dismiss"
+                  className="shrink-0 text-red-400 transition hover:text-red-600"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-start gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3">
+                <CheckCircle2
+                  size={18}
+                  className="mt-0.5 shrink-0 text-emerald-500"
+                />
+                <p className="flex-1 text-sm text-emerald-700">
+                  {actionMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActionMessage(null)}
+                  aria-label="Dismiss"
+                  className="shrink-0 text-emerald-500 transition hover:text-emerald-700"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {plans.map((plan) => {
@@ -249,21 +315,19 @@ export default function Pricing() {
             return (
               <div
                 key={plan.id}
-                className={`surface-background border-color relative flex flex-col rounded-2xl border p-7 ${
+                className={`surface-background border-color relative flex flex-col rounded-2xl border p-7 transition ${
                   isCurrentPlan
-                    ? "ring-2 ring-primary shadow-xl shadow-purple-100"
+                    ? "ring-2 ring-[#6a4dff] shadow-xl shadow-[#6a4dff]/10"
                     : plan.code === "PRO"
-                      ? "ring-1 ring-primary/30"
+                      ? "ring-1 ring-[#6a4dff]/30"
                       : ""
                 }`}
               >
                 {isCurrentPlan && (
-                  <div className="mb-5">
-                    <span className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-1.5 text-xs font-bold tracking-wider text-white shadow-lg shadow-purple-200">
-                      <span className="size-2 rounded-full bg-white" />
-                      CURRENT PLAN
-                    </span>
-                  </div>
+                  <span className="absolute -top-3 left-7 inline-flex items-center gap-2 rounded-full bg-[#6a4dff] px-3.5 py-1 text-[11px] font-bold tracking-wider text-white shadow-lg shadow-[#6a4dff]/30">
+                    <span className="size-1.5 rounded-full bg-white" />
+                    CURRENT PLAN
+                  </span>
                 )}
 
                 <h2 className="heading-color text-2xl font-semibold">
@@ -279,50 +343,41 @@ export default function Pricing() {
                   )}
                 </p>
 
-                <div className="secondary-text-color mt-6 space-y-3 text-sm">
-                  <p>
+                <ul className="secondary-text-color mt-6 space-y-3 text-sm">
+                  <li className="flex items-center gap-2.5">
+                    <span className="flex size-5 items-center justify-center rounded-full bg-[#6a4dff]/10 text-[#6a4dff]">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
                     {Math.floor(plan.monthlyProcessingSeconds / 60)} processing
                     minutes/month
-                  </p>
+                  </li>
 
-                  <p>Maximum upload: {formatUploadSize(plan.maxUploadBytes)}</p>
-                </div>
+                  <li className="flex items-center gap-2.5">
+                    <span className="flex size-5 items-center justify-center rounded-full bg-[#6a4dff]/10 text-[#6a4dff]">
+                      <Check size={12} strokeWidth={3} />
+                    </span>
+                    Maximum upload: {formatUploadSize(plan.maxUploadBytes)}
+                  </li>
+                </ul>
 
                 <div className="mt-auto pt-8">
                   {isCurrentPlan ? (
-                    <div className="space-y-4">
-                      <div className="border-color rounded-xl border p-4">
-                        <div className="mb-3 flex items-center justify-between">
-                          <p className="heading-color text-sm font-semibold">
-                            Monthly usage
-                          </p>
-
-                          <p className="secondary-text-color text-xs">
-                            {usagePercentage.toFixed(0)}% used
-                          </p>
+                    <div className="space-y-3">
+                      {/* Compact usage */}
+                      <div className="rounded-xl bg-[#6a4dff]/[0.05] px-4 py-3">
+                        <div className="flex items-baseline justify-between text-xs">
+                          <span className="heading-color font-semibold">
+                            {(consumedSeconds / 60).toFixed(1)} min used
+                          </span>
+                          <span className="secondary-text-color">
+                            {(remainingSeconds / 60).toFixed(1)} min left ·{" "}
+                            {usagePercentage.toFixed(0)}%
+                          </span>
                         </div>
 
-                        <div className="mb-3 flex items-center justify-between text-sm">
-                          <div>
-                            <p className="heading-color font-semibold">
-                              {(consumedSeconds / 60).toFixed(1)} min
-                            </p>
-                            <p className="secondary-text-color text-xs">Used</p>
-                          </div>
-
-                          <div className="text-right">
-                            <p className="heading-color font-semibold">
-                              {(remainingSeconds / 60).toFixed(1)} min
-                            </p>
-                            <p className="secondary-text-color text-xs">
-                              Remaining
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#6a4dff]/15">
                           <div
-                            className="h-full rounded-full bg-primary transition-all duration-500"
+                            className="h-full rounded-full bg-[#6a4dff] transition-all duration-500"
                             style={{ width: `${usagePercentage}%` }}
                           />
                         </div>
@@ -330,28 +385,32 @@ export default function Pricing() {
 
                       {subscription?.pendingPlan &&
                         subscription.pendingPlanEffectiveAt && (
-                          <div className="rounded-lg bg-amber-50 p-3 text-center">
-                            <p className="text-sm font-semibold text-amber-800">
-                              Plan change scheduled
-                            </p>
-
-                            <p className="mt-1 text-xs text-amber-700">
-                              Your plan will change to{" "}
-                              {subscription.pendingPlan.name} on{" "}
+                          <p className="flex items-start gap-2 rounded-lg bg-amber-500/[0.08] px-3 py-2 text-xs text-amber-700">
+                            <CalendarClock
+                              size={14}
+                              className="mt-px shrink-0"
+                            />
+                            <span>
+                              <span className="font-semibold">
+                                Plan change scheduled:
+                              </span>{" "}
+                              switches to {subscription.pendingPlan.name} on{" "}
                               {formatDate(subscription.pendingPlanEffectiveAt)}.
-                            </p>
-                          </div>
+                            </span>
+                          </p>
                         )}
 
-                      {canCancel && (
-                        <button
-                          type="button"
-                          disabled={isCanceling}
-                          onClick={handleOpenCancelModal}
-                          className="w-full rounded-lg border border-red-200 px-4 py-3 text-sm font-medium text-red-600 transition hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          Cancel subscription
-                        </button>
+                      {subscription?.cancelAtPeriodEnd && (
+                        <p className="flex items-start gap-2 rounded-lg bg-amber-500/[0.08] px-3 py-2 text-xs text-amber-700">
+                          <CalendarClock size={14} className="mt-px shrink-0" />
+                          <span>
+                            <span className="font-semibold">
+                              Cancellation scheduled:
+                            </span>{" "}
+                            paid access ends on{" "}
+                            {formatDate(subscription.currentPeriodEnd)}.
+                          </span>
+                        </p>
                       )}
 
                       {canUndoCancellation && (
@@ -359,7 +418,7 @@ export default function Pricing() {
                           type="button"
                           disabled={isUndoingCancellation}
                           onClick={handleUndoCancellation}
-                          className="button-color button-hover-color w-full rounded-lg px-4 py-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                          className={`${PRIMARY_BUTTON} text-sm`}
                         >
                           {isUndoingCancellation
                             ? "Restoring subscription..."
@@ -367,24 +426,22 @@ export default function Pricing() {
                         </button>
                       )}
 
-                      {subscription?.cancelAtPeriodEnd && (
-                        <div className="rounded-lg bg-amber-50 p-3 text-center">
-                          <p className="text-sm font-semibold text-amber-800">
-                            Cancellation scheduled
-                          </p>
-
-                          <p className="mt-1 text-xs text-amber-700">
-                            Your paid access ends on{" "}
-                            {formatDate(subscription.currentPeriodEnd)}.
-                          </p>
-                        </div>
+                      {canCancel && (
+                        <button
+                          type="button"
+                          disabled={isCanceling}
+                          onClick={handleOpenCancelModal}
+                          className="w-full rounded-lg px-4 py-2 text-sm font-medium text-red-500 transition hover:bg-red-500/[0.06] hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Cancel subscription
+                        </button>
                       )}
                     </div>
                   ) : !isAuthenticated ? (
                     <button
                       type="button"
                       onClick={() => router.push("/signup")}
-                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium"
+                      className={PRIMARY_BUTTON}
                     >
                       Get started
                     </button>
@@ -393,7 +450,7 @@ export default function Pricing() {
                       type="button"
                       disabled={isCheckingOut}
                       onClick={() => checkout(plan.code as "STARTER" | "PRO")}
-                      className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                      className={PRIMARY_BUTTON}
                     >
                       {isCheckoutLoading
                         ? "Opening checkout..."
@@ -408,7 +465,7 @@ export default function Pricing() {
                           subscription?.cancelAtPeriodEnd === true
                         }
                         onClick={handleUpgrade}
-                        className="button-color button-hover-color w-full rounded-lg px-4 py-3 font-medium disabled:cursor-not-allowed disabled:opacity-60"
+                        className={PRIMARY_BUTTON}
                       >
                         {isUpgrading ? "Upgrading..." : "Upgrade to Pro"}
                       </button>
@@ -427,7 +484,7 @@ export default function Pricing() {
                           subscription?.cancelAtPeriodEnd === true
                         }
                         onClick={handleDowngrade}
-                        className="w-full rounded-lg border border-color px-4 py-3 font-medium transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="heading-color w-full rounded-lg border border-[#6a4dff]/30 px-4 py-3 font-medium transition hover:border-[#6a4dff]/60 hover:bg-[#6a4dff]/[0.05] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isDowngrading
                           ? "Scheduling..."
@@ -455,14 +512,6 @@ export default function Pricing() {
             and scheduled changes.
           </p>
         )}
-
-        <div className="mt-8 space-y-2 text-center">
-          {actionError && <p className="text-sm text-red-600">{actionError}</p>}
-
-          {actionMessage && !actionError && (
-            <p className="text-sm text-green-600">{actionMessage}</p>
-          )}
-        </div>
       </section>
 
       <CancelSubscriptionModal
