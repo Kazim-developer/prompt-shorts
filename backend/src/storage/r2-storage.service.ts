@@ -15,7 +15,7 @@ import {
   DeleteObjectsCommand,
 } from '@aws-sdk/client-s3';
 
-import { createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 
@@ -65,6 +65,23 @@ export class R2StorageService {
         Key: key,
         Body: file,
         ContentType: contentType,
+      }),
+    );
+  }
+
+  async uploadFileFromPath(
+    key: string,
+    filePath: string,
+    contentType: string,
+    fileSize: number,
+  ): Promise<void> {
+    await this.s3Client.send(
+      new PutObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        Body: createReadStream(filePath),
+        ContentType: contentType,
+        ContentLength: fileSize,
       }),
     );
   }

@@ -1,4 +1,11 @@
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsPositive,
+  IsString,
+  MaxLength,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateVideoJobDto {
   @IsString()
@@ -15,4 +22,9 @@ export class CreateVideoJobDto {
   @IsNotEmpty()
   @MaxLength(5000)
   prompt: string;
+
+  @Type(() => Number)
+  @IsNumber()
+  @IsPositive()
+  durationSeconds: number;
 }

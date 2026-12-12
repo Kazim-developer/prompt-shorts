@@ -15,6 +15,8 @@ import { DeepgramService } from '../../deepgram/deepgram.service.js';
 import { SubscriptionService } from '../../subscription/subscription.service.js';
 
 import type { TranscriptionWord } from 'openai/resources/audio/transcriptions.mjs';
+import { SourceCacheService } from '../../source-cache/source-cache.service.js';
+import { createProcessingWorkDir } from '../utils/processing-temp.util.js';
 
 type VideoProcessingCheckpoint = {
   transcription?: {
@@ -29,7 +31,6 @@ type VideoProcessingCheckpoint = {
       reason: string;
     }[];
   };
-  cropTimeline?: Awaited<ReturnType<MediaService['generateCropTimeline']>>;
 };
 
 @Processor('video-processing', {
@@ -47,6 +48,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     @InjectQueue('clip-uploads')
     private readonly clipUploadQueue: Queue,
     private readonly subscriptionService: SubscriptionService,
+    private readonly sourceCache: SourceCacheService,
   ) {
     super();
   }
@@ -74,7 +76,7 @@ export class VideoProcessingProcessor extends WorkerHost {
     while (!ownsCacheLease) {
       await assertVideoLease();
 
-      const existing = await this.prisma.transcriptCache.findUnique({
+      const existing = await this.prisma.sourceArtifactCache.findUnique({
         where: { sourceHash },
       });
 
@@ -98,7 +100,7 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       if (!existing) {
         try {
-          await this.prisma.transcriptCache.create({
+          await this.prisma.sourceArtifactCache.create({
             data: {
               sourceHash,
               status: 'PROCESSING',
@@ -121,7 +123,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         existing.status === 'PROCESSING' &&
         (!existing.leaseExpiresAt || existing.leaseExpiresAt <= now)
       ) {
-        const claimed = await this.prisma.transcriptCache.updateMany({
+        const claimed = await this.prisma.sourceArtifactCache.updateMany({
           where: {
             sourceHash,
             status: 'PROCESSING',
@@ -152,7 +154,7 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       heartbeatInProgress = true;
 
-      void this.prisma.transcriptCache
+      void this.prisma.sourceArtifactCache
         .updateMany({
           where: {
             sourceHash,
@@ -163,11 +165,18 @@ export class VideoProcessingProcessor extends WorkerHost {
             leaseExpiresAt: new Date(Date.now() + leaseDurationMs),
           },
         })
-        .catch((error) => {
+        .catch((error: unknown) => {
           this.logger.warn({
             message: 'Transcript cache heartbeat renewal failed.',
             videoId,
-            error: error instanceof Error ? error.message : String(error),
+            error:
+              error instanceof Error
+                ? {
+                    name: error.name,
+                    message: error.message,
+                    stack: error.stack,
+                  }
+                : String(error),
           });
         })
         .finally(() => {
@@ -242,9 +251,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         });
       }
 
-      await assertVideoLease();
-
-      const saved = await this.prisma.transcriptCache.updateMany({
+      const saved = await this.prisma.sourceArtifactCache.updateMany({
         where: {
           sourceHash,
           status: 'PROCESSING',
@@ -277,7 +284,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         sourceDuration: transcriptDuration,
       };
     } catch (error) {
-      await this.prisma.transcriptCache.updateMany({
+      await this.prisma.sourceArtifactCache.updateMany({
         where: {
           sourceHash,
           status: 'PROCESSING',
@@ -295,11 +302,169 @@ export class VideoProcessingProcessor extends WorkerHost {
     }
   }
 
+  private async getOrCreateCropTimeline(
+    sourceHash: string,
+    videoId: string,
+    inputPath: string,
+    workDir: string,
+    assertVideoLease: () => Promise<void>,
+  ): Promise<Awaited<ReturnType<MediaService['generateCropTimeline']>>> {
+    const cacheToken = randomUUID();
+    const leaseDurationMs = 2 * 60 * 1000;
+    let ownsCacheLease = false;
+
+    while (!ownsCacheLease) {
+      await assertVideoLease();
+
+      const existing = await this.prisma.sourceArtifactCache.findUnique({
+        where: { sourceHash },
+      });
+
+      if (existing?.status === 'READY' && existing.cropTimeline) {
+        this.logger.log({
+          message: 'Reusing shared crop timeline cache.',
+          videoId,
+        });
+
+        return existing.cropTimeline as unknown as Awaited<
+          ReturnType<MediaService['generateCropTimeline']>
+        >;
+      }
+
+      const now = new Date();
+      const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
+
+      if (!existing) {
+        // Transcript cache creation normally creates this row first.
+        // Retry if the row has not appeared yet.
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+
+      if (
+        !existing.cropProcessingToken ||
+        !existing.cropLeaseExpiresAt ||
+        existing.cropLeaseExpiresAt <= now
+      ) {
+        const claimed = await this.prisma.sourceArtifactCache.updateMany({
+          where: {
+            sourceHash,
+            OR: [
+              { cropProcessingToken: null },
+              { cropLeaseExpiresAt: null },
+              { cropLeaseExpiresAt: { lte: now } },
+            ],
+          },
+          data: {
+            cropProcessingToken: cacheToken,
+            cropLeaseExpiresAt: leaseExpiresAt,
+          },
+        });
+
+        ownsCacheLease = claimed.count === 1;
+        continue;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+
+    let heartbeatInProgress = false;
+    let leaseLost = false;
+
+    const cacheHeartbeat = setInterval(() => {
+      if (heartbeatInProgress || leaseLost) return;
+
+      heartbeatInProgress = true;
+
+      void this.prisma.sourceArtifactCache
+        .updateMany({
+          where: {
+            sourceHash,
+            cropProcessingToken: cacheToken,
+            cropLeaseExpiresAt: { gt: new Date() },
+          },
+          data: {
+            cropLeaseExpiresAt: new Date(Date.now() + leaseDurationMs),
+          },
+        })
+        .then((result) => {
+          if (result.count !== 1) leaseLost = true;
+        })
+        .catch((error: unknown) => {
+          this.logger.warn({
+            message: 'Crop timeline cache heartbeat failed.',
+            videoId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          leaseLost = true;
+        })
+        .finally(() => {
+          heartbeatInProgress = false;
+        });
+    }, 30_000);
+
+    try {
+      await assertVideoLease();
+
+      const cropTimeline = await this.media.generateCropTimeline(
+        inputPath,
+        workDir,
+      );
+
+      if (leaseLost) {
+        throw new Error(`Crop timeline cache lease lost: ${sourceHash}`);
+      }
+
+      await assertVideoLease();
+
+      const saved = await this.prisma.sourceArtifactCache.updateMany({
+        where: {
+          sourceHash,
+          cropProcessingToken: cacheToken,
+          cropLeaseExpiresAt: { gt: new Date() },
+        },
+        data: {
+          cropTimeline: JSON.parse(JSON.stringify(cropTimeline)),
+          cropProcessingToken: null,
+          cropLeaseExpiresAt: null,
+        },
+      });
+
+      if (saved.count !== 1) {
+        throw new Error(
+          `Could not save crop timeline cache because its lease was lost: ${sourceHash}`,
+        );
+      }
+
+      this.logger.log({
+        message: 'Shared crop timeline saved successfully.',
+        videoId,
+      });
+
+      return cropTimeline;
+    } catch (error) {
+      await this.prisma.sourceArtifactCache.updateMany({
+        where: {
+          sourceHash,
+          cropProcessingToken: cacheToken,
+        },
+        data: {
+          cropProcessingToken: null,
+          cropLeaseExpiresAt: new Date(0),
+        },
+      });
+
+      throw error;
+    } finally {
+      clearInterval(cacheHeartbeat);
+    }
+  }
+
   async process(
     job: Job<{
       videoId: string;
+      sourceFileId: string;
       sourceKey: string;
-      sourceHash: string;
       prompt: string;
     }>,
     token?: string,
@@ -316,8 +481,8 @@ export class VideoProcessingProcessor extends WorkerHost {
     let checkpoint: VideoProcessingCheckpoint = {};
     let handedOffToClipUploads = false;
 
-    const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
-    const inputPath = join(workDir, 'source-video.mp4');
+    const workDir = await createProcessingWorkDir('promptshorts-');
+    let inputPath: string;
     const audioPath = join(workDir, 'audio.mp3');
 
     let leaseLost = false;
@@ -540,7 +705,14 @@ export class VideoProcessingProcessor extends WorkerHost {
               message: 'Temporary heartbeat renewal failure.',
               videoId: job.data.videoId,
               jobId: job.id,
-              error: error instanceof Error ? error.message : String(error),
+              error:
+                error instanceof Error
+                  ? {
+                      name: error.name,
+                      message: error.message,
+                      stack: error.stack,
+                    }
+                  : String(error),
             });
           } finally {
             heartbeatInProgress = false;
@@ -579,25 +751,75 @@ export class VideoProcessingProcessor extends WorkerHost {
 
       await assertLeaseOwnership();
 
-      // 1. Download source video from R2.
-      await this.storage.downloadFile(job.data.sourceKey, inputPath);
+      // 1. Get the shared cached source file.
+      if (!job.data.sourceFileId) {
+        throw new Error(`Missing sourceFileId for video: ${job.data.videoId}`);
+      }
 
-      this.logger.log({
-        message: 'Source video downloaded successfully.',
-        videoId: job.data.videoId,
+      const cachedSource = await this.sourceCache.getOrCreate(
+        job.data.sourceFileId,
+        job.data.sourceKey,
+        workDir,
+      );
+
+      inputPath = cachedSource.filePath;
+
+      await assertLeaseOwnership();
+
+      const sourceHash = cachedSource.sourceHash;
+      const sourceMetadata = cachedSource.metadata;
+
+      // Reconcile the provisional reservation against the actual source duration.
+      // This must happen before transcription, crop generation, or AI processing.
+      const durationAdjustment =
+        await this.subscriptionService.reconcileProcessingDuration(
+          job.data.videoId,
+          sourceMetadata.durationSeconds,
+        );
+
+      if (durationAdjustment) {
+        this.logger.log({
+          message:
+            'Processing allowance reconciled with actual source duration.',
+          videoId: job.data.videoId,
+          actualDurationSeconds: Math.ceil(sourceMetadata.durationSeconds),
+          adjustmentSeconds: durationAdjustment.processingSeconds,
+        });
+      }
+
+      // Persist the actual source hash on this video.
+      const updatedVideo = await this.prisma.video.updateMany({
+        where: {
+          id: job.data.videoId,
+          status: 'PROCESSING',
+          processingToken,
+          processingJobId: String(job.id),
+          processingLeaseExpiresAt: {
+            gt: new Date(),
+          },
+          deletedAt: null,
+        },
+        data: {
+          sourceHash,
+        },
       });
 
-      // 2. Inspect source video.
-      const sourceMetadata = await this.media.getVideoMetadata(inputPath);
+      if (updatedVideo.count !== 1) {
+        throw new Error(
+          `Could not save source hash because processing ownership was lost: ${job.data.videoId}`,
+        );
+      }
 
       this.logger.log({
-        message: 'Source video metadata inspected.',
+        message: 'Shared source cache retrieved successfully.',
         videoId: job.data.videoId,
+        sourceHash,
         durationSeconds: sourceMetadata.durationSeconds,
       });
 
+      // 2. Get or generate the shared transcript.
       const transcript = await this.getOrCreateTranscript(
-        job.data.sourceHash,
+        sourceHash,
         job.data.videoId,
         inputPath,
         audioPath,
@@ -705,58 +927,13 @@ export class VideoProcessingProcessor extends WorkerHost {
         return;
       }
 
-      let cropTimeline: Awaited<
-        ReturnType<MediaService['generateCropTimeline']>
-      >;
-
-      if (checkpoint.cropTimeline) {
-        this.logger.log({
-          message: 'Restoring crop timeline from database checkpoint.',
-          videoId: job.data.videoId,
-        });
-
-        cropTimeline = checkpoint.cropTimeline;
-      } else {
-        this.logger.log({
-          message:
-            'No crop timeline checkpoint found. Generating crop timeline.',
-          videoId: job.data.videoId,
-        });
-
-        cropTimeline = await this.media.generateCropTimeline(
-          inputPath,
-          workDir,
-        );
-
-        checkpoint.cropTimeline = cropTimeline;
-
-        const savedCheckpoint = await this.prisma.video.updateMany({
-          where: {
-            id: job.data.videoId,
-            status: 'PROCESSING',
-            processingJobId: String(job.id),
-            processingToken,
-            processingLeaseExpiresAt: {
-              gt: new Date(),
-            },
-            deletedAt: null,
-          },
-          data: {
-            processingCheckpoint: JSON.parse(JSON.stringify(checkpoint)),
-          },
-        });
-
-        if (savedCheckpoint.count === 0) {
-          throw new Error(
-            `Could not save crop timeline checkpoint because processing ownership was lost: ${job.data.videoId}`,
-          );
-        }
-
-        this.logger.log({
-          message: 'Crop timeline checkpoint saved successfully.',
-          videoId: job.data.videoId,
-        });
-      }
+      const cropTimeline = await this.getOrCreateCropTimeline(
+        sourceHash,
+        job.data.videoId,
+        inputPath,
+        workDir,
+        assertLeaseOwnership,
+      );
 
       this.logger.log({
         message: 'Dynamic crop timeline ready.',
@@ -930,7 +1107,14 @@ export class VideoProcessingProcessor extends WorkerHost {
         jobId: job.id,
         attempt: job.attemptsMade + 1,
         handedOffToClipUploads,
-        error: error instanceof Error ? error.message : String(error),
+        error:
+          error instanceof Error
+            ? {
+                name: error.name,
+                message: error.message,
+                stack: error.stack,
+              }
+            : String(error),
       });
 
       // Once handed off, the clip-upload queue owns the remaining work.

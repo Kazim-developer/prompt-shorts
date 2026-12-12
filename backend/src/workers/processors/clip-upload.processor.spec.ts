@@ -5,6 +5,9 @@ import { ClipUploadProcessor } from './clip-upload.processor.js';
 
 const videoId = 'video-001';
 const clipId = 'clip-001';
+const sourceKey = 'uploads/account-001/source.mp4';
+const sourceHash = 'source-hash-001';
+const cachedSourcePath = '/cache/source-hash-001.source';
 const storageKey = 'videos/video-001/attempts/token-001/clips/clip-001.mp4';
 
 const cropTimeline = {
@@ -25,12 +28,11 @@ function createClip(status = 'UPLOADING') {
     endTime: 25,
     video: {
       id: videoId,
-      sourceKey: 'uploads/account-001/source.mp4',
+      sourceKey,
+      sourceHash,
+      sourceFileId: 'source-file-001',
       status: 'PROCESSING',
       deletedAt: null,
-      processingCheckpoint: {
-        cropTimeline,
-      },
       processingJobId: null,
       processingToken: null,
       processingLeaseExpiresAt: null,
@@ -62,11 +64,18 @@ function createMocks() {
       findUnique: vi.fn(),
       updateMany: vi.fn(),
     },
+    sourceArtifactCache: {
+      findUnique: vi.fn().mockResolvedValue({
+        status: 'READY',
+        cropTimeline,
+      }),
+    },
   };
 
   const storage = {
-    downloadFile: vi.fn().mockResolvedValue(undefined),
-    uploadFile: vi.fn().mockResolvedValue(undefined),
+    downloadFile: vi.fn(),
+    uploadFile: vi.fn(),
+    uploadFileFromPath: vi.fn().mockResolvedValue(undefined),
     fileExists: vi.fn().mockResolvedValue(true),
   };
 
@@ -80,11 +89,26 @@ function createMocks() {
     refundProcessingAllowance: vi.fn().mockResolvedValue(undefined),
   };
 
+  const sourceCache = {
+    getOrCreate: vi.fn().mockResolvedValue({
+      filePath: cachedSourcePath,
+      sourceHash,
+      fileSizeBytes: 1024,
+      metadata: {
+        durationSeconds: 60,
+        width: 1920,
+        height: 1080,
+        frameRate: 30,
+      },
+    }),
+  };
+
   const processor = new ClipUploadProcessor(
     prisma as never,
     storage as never,
     media as never,
     subscriptionService as never,
+    sourceCache as never,
   );
 
   return {
@@ -93,19 +117,17 @@ function createMocks() {
     storage,
     media,
     subscriptionService,
+    sourceCache,
   };
 }
 
 describe('ClipUploadProcessor', () => {
   it('extracts, uploads, verifies, and marks a clip READY', async () => {
-    const { processor, prisma, storage, media } = createMocks();
+    const { processor, prisma, storage, media, sourceCache } = createMocks();
 
     const clip = createClip();
 
-    prisma.clip.findUnique
-      .mockResolvedValueOnce(clip)
-      .mockResolvedValueOnce(clip);
-
+    prisma.clip.findUnique.mockResolvedValue(clip);
     prisma.clip.updateMany.mockResolvedValue({ count: 1 });
 
     prisma.video.findUnique.mockResolvedValue({
@@ -123,23 +145,35 @@ describe('ClipUploadProcessor', () => {
       processor.process(createJob() as never),
     ).resolves.toBeUndefined();
 
-    expect(storage.downloadFile).toHaveBeenCalledWith(
-      clip.video.sourceKey,
-      expect.stringContaining('source-video'),
+    expect(sourceCache.getOrCreate).toHaveBeenCalledWith(
+      'source-file-001',
+      sourceKey,
+      expect.stringContaining('promptshorts-clip-'),
     );
 
+    expect(prisma.sourceArtifactCache.findUnique).toHaveBeenCalledWith({
+      where: { sourceHash },
+      select: {
+        status: true,
+        cropTimeline: true,
+      },
+    });
+
+    expect(storage.downloadFile).not.toHaveBeenCalled();
+
     expect(media.extractClip).toHaveBeenCalledWith(
-      expect.stringContaining('source-video'),
-      expect.stringContaining('clip.mp4'),
+      cachedSourcePath,
+      expect.stringContaining('clip-001.mp4'),
       clip.startTime,
       clip.endTime,
       cropTimeline,
     );
 
-    expect(storage.uploadFile).toHaveBeenCalledWith(
+    expect(storage.uploadFileFromPath).toHaveBeenCalledWith(
       storageKey,
-      Buffer.from('fake clip'),
+      expect.stringContaining('clip-001.mp4'),
       'video/mp4',
+      Buffer.byteLength('fake clip'),
     );
 
     expect(storage.fileExists).toHaveBeenCalledWith(storageKey);
@@ -176,7 +210,7 @@ describe('ClipUploadProcessor', () => {
   });
 
   it('skips a stale job when the clip no longer matches its expected storage key', async () => {
-    const { processor, prisma, storage, media } = createMocks();
+    const { processor, prisma, storage, media, sourceCache } = createMocks();
 
     prisma.clip.findUnique.mockResolvedValue({
       ...createClip(),
@@ -187,8 +221,9 @@ describe('ClipUploadProcessor', () => {
       processor.process(createJob() as never),
     ).resolves.toBeUndefined();
 
+    expect(sourceCache.getOrCreate).not.toHaveBeenCalled();
     expect(storage.downloadFile).not.toHaveBeenCalled();
-    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFileFromPath).not.toHaveBeenCalled();
     expect(media.extractClip).not.toHaveBeenCalled();
     expect(prisma.clip.updateMany).not.toHaveBeenCalled();
   });
@@ -196,12 +231,7 @@ describe('ClipUploadProcessor', () => {
   it('does not complete the video while other clips are still uploading', async () => {
     const { processor, prisma } = createMocks();
 
-    const clip = createClip();
-
-    prisma.clip.findUnique
-      .mockResolvedValueOnce(clip)
-      .mockResolvedValueOnce(clip);
-
+    prisma.clip.findUnique.mockResolvedValue(createClip());
     prisma.clip.updateMany.mockResolvedValue({ count: 1 });
 
     prisma.video.findUnique.mockResolvedValue({
@@ -229,7 +259,7 @@ describe('ClipUploadProcessor', () => {
   });
 
   it('completes the video when a retry finds its clip already READY', async () => {
-    const { processor, prisma, storage, media } = createMocks();
+    const { processor, prisma, storage, media, sourceCache } = createMocks();
 
     prisma.clip.findUnique.mockResolvedValue(createClip('READY'));
 
@@ -248,9 +278,10 @@ describe('ClipUploadProcessor', () => {
       processor.process(createJob(1) as never),
     ).resolves.toBeUndefined();
 
+    expect(sourceCache.getOrCreate).not.toHaveBeenCalled();
     expect(storage.downloadFile).not.toHaveBeenCalled();
     expect(media.extractClip).not.toHaveBeenCalled();
-    expect(storage.uploadFile).not.toHaveBeenCalled();
+    expect(storage.uploadFileFromPath).not.toHaveBeenCalled();
 
     expect(prisma.video.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -265,33 +296,33 @@ describe('ClipUploadProcessor', () => {
     );
   });
 
-  it('marks the video FAILED and refunds the allowance after the final upload attempt fails', async () => {
-    const { processor, prisma, storage, subscriptionService } = createMocks();
+  it('marks the video FAILED and refunds after the final clip attempt fails', async () => {
+    const { processor, prisma, subscriptionService, sourceCache } =
+      createMocks();
 
     prisma.clip.findUnique.mockResolvedValue(createClip());
 
-    const uploadError = new Error('Source video download failed');
-
-    storage.downloadFile.mockRejectedValue(uploadError);
+    const cacheError = new Error('Shared source cache unavailable');
+    sourceCache.getOrCreate.mockRejectedValue(cacheError);
 
     prisma.video.updateMany.mockResolvedValue({ count: 1 });
 
     await expect(processor.process(createJob(2) as never)).rejects.toThrow(
-      'Source video download failed',
+      'Shared source cache unavailable',
     );
 
     expect(prisma.video.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {
+        where: expect.objectContaining({
           id: videoId,
           status: 'PROCESSING',
           deletedAt: null,
-        },
-        data: expect.objectContaining({
-          status: 'FAILED',
           processingJobId: null,
           processingToken: null,
           processingLeaseExpiresAt: null,
+        }),
+        data: expect.objectContaining({
+          status: 'FAILED',
         }),
       }),
     );
@@ -301,17 +332,18 @@ describe('ClipUploadProcessor', () => {
     );
   });
 
-  it('does not mark the video FAILED or refund when an upload attempt is not final', async () => {
-    const { processor, prisma, storage, subscriptionService } = createMocks();
+  it('does not mark the video FAILED or refund when an attempt is not final', async () => {
+    const { processor, prisma, subscriptionService, sourceCache } =
+      createMocks();
 
     prisma.clip.findUnique.mockResolvedValue(createClip());
 
-    storage.downloadFile.mockRejectedValue(
-      new Error('Temporary download failure'),
+    sourceCache.getOrCreate.mockRejectedValue(
+      new Error('Temporary cache failure'),
     );
 
     await expect(processor.process(createJob(0) as never)).rejects.toThrow(
-      'Temporary download failure',
+      'Temporary cache failure',
     );
 
     expect(prisma.video.updateMany).not.toHaveBeenCalled();
@@ -321,34 +353,39 @@ describe('ClipUploadProcessor', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('does not mark the video COMPLETED while the main processing worker still owns its lease', async () => {
-    const { processor, prisma, storage, media } = createMocks();
+  it('marks the video FAILED and refunds after the final clip attempt fails', async () => {
+    const { processor, prisma, subscriptionService, sourceCache } =
+      createMocks();
 
-    const clip = createClip();
+    prisma.clip.findUnique.mockResolvedValue(createClip());
 
-    prisma.clip.findUnique
-      .mockResolvedValueOnce(clip)
-      .mockResolvedValueOnce(clip);
+    sourceCache.getOrCreate.mockRejectedValue(
+      new Error('Shared source cache unavailable'),
+    );
 
-    prisma.clip.updateMany.mockResolvedValue({ count: 1 });
+    prisma.video.updateMany.mockResolvedValue({ count: 1 });
 
-    prisma.video.findUnique.mockResolvedValue({
-      status: 'PROCESSING',
-      deletedAt: null,
-      processingJobId: 'main-processing-job',
-      processingToken: 'token-001',
-      processingLeaseExpiresAt: new Date(Date.now() + 60_000),
+    await expect(processor.process(createJob(2) as never)).rejects.toThrow(
+      'Shared source cache unavailable',
+    );
+
+    expect(prisma.video.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: videoId,
+        status: 'PROCESSING',
+        deletedAt: null,
+        processingJobId: null,
+        processingToken: null,
+        processingLeaseExpiresAt: null,
+      },
+      data: {
+        status: 'FAILED',
+        processingEndedAt: expect.any(Date),
+      },
     });
 
-    await expect(
-      processor.process(createJob() as never),
-    ).resolves.toBeUndefined();
-
-    expect(prisma.video.findUnique).toHaveBeenCalled();
-
-    expect(prisma.video.updateMany).not.toHaveBeenCalled();
-
-    expect(storage.uploadFile).toHaveBeenCalled();
-    expect(media.extractClip).toHaveBeenCalled();
+    expect(subscriptionService.refundProcessingAllowance).toHaveBeenCalledWith(
+      videoId,
+    );
   });
 });

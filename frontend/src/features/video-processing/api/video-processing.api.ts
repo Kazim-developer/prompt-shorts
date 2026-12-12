@@ -37,6 +37,7 @@ export type CreateVideoJobRequest = {
   sourceKey: string;
   originalFileName: string;
   prompt: string;
+  durationSeconds: number;
 };
 
 export type CreateVideoJobResponse = {

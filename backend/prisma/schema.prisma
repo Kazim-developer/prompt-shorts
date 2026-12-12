@@ -98,18 +98,23 @@ enum VideoStatus {
   FAILED
 }
 
+
 model Video {
   id        String  @id @default(cuid())
   accountId String
   account   Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
+  sourceFileId String?
+  sourceFile   SourceFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+
   sourceKey        String
   sourceHash       String?
   originalFileName String?
   prompt           String
-  status           VideoStatus   @default(PENDING)
-  clips            Clip[]
-  usageRecords     UsageRecord[]
+  status           VideoStatus @default(PENDING)
+
+  clips        Clip[]
+  usageRecords UsageRecord[]
 
   expiresAt                DateTime?
   processingStartedAt      DateTime?
@@ -119,34 +124,76 @@ model Video {
   processingToken          String?
   processingCheckpoint     Json?
   deletedAt                DateTime?
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([accountId])
   @@index([sourceHash])
+  @@index([sourceFileId])
   @@map("videos")
 }
 
-enum TranscriptCacheStatus {
+
+enum SourceFileStatus {
   PROCESSING
   READY
 }
 
-model TranscriptCache {
-  id              String                @id @default(cuid())
-  sourceHash      String                @unique
-  status          TranscriptCacheStatus @default(PROCESSING)
-  words           Json?
-  sourceDuration  Float?
+enum SourceArtifactCacheStatus {
+  PROCESSING
+  READY
+}
+
+
+model SourceFile {
+  id        String @id @default(cuid())
+  sourceKey String @unique
+
+  sourceHash    String?
+  duration      Float?
+  fileSizeBytes BigInt?
+  videoMetadata Json?
+
+  cachedObjectKey String?
+
+  cacheStatus     SourceFileStatus @default(PROCESSING)
   processingToken String?
   leaseExpiresAt  DateTime?
+
+  videos Video[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sourceHash])
+  @@index([cacheStatus, leaseExpiresAt])
+  @@map("source_files")
+}
+
+model SourceArtifactCache {
+  id         String @id @default(cuid())
+  sourceHash String @unique
+
+  status SourceArtifactCacheStatus @default(PROCESSING)
+
+  words          Json?
+  sourceDuration Float?
+  cropTimeline   Json?
+
+  processingToken String?
+  leaseExpiresAt  DateTime?
+
+  cropProcessingToken String?
+  cropLeaseExpiresAt  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, leaseExpiresAt])
-  @@map("transcript_cache")
+  @@map("source_artifact_cache")
 }
+
 
 enum ClipStatus {
   UPLOADING

@@ -32,6 +32,7 @@ export class VideoProcessingController {
       dto.sourceKey,
       dto.originalFileName,
       dto.prompt,
+      dto.durationSeconds,
     );
 
     return {

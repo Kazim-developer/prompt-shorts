@@ -26,6 +26,12 @@ function createHarness(sourceExists: boolean) {
     subscriptionPlan: {
       findUnique: vi.fn(),
     },
+    sourceFile: {
+      upsert: vi.fn().mockResolvedValue({
+        id: 'source-file-001',
+        sourceKey: 'uploads/account-001/source.mp4',
+      }),
+    },
     usageRecord: {
       findMany: vi.fn().mockResolvedValue([]),
       create: vi.fn().mockResolvedValue({}),
@@ -95,7 +101,6 @@ describe('VideoProcessingService source locking', () => {
 
     expect(tx.$executeRaw).toHaveBeenCalledOnce();
     expect(storage.fileExists).toHaveBeenCalledWith(sourceKey);
-
     expect(events).toEqual(['lock', 'fileExists']);
 
     expect(tx.subscription.findUnique).not.toHaveBeenCalled();
@@ -125,6 +130,7 @@ describe('VideoProcessingService source locking', () => {
       events.indexOf('video.create'),
     );
 
+    expect(tx.sourceFile.upsert).toHaveBeenCalledOnce();
     expect(tx.video.create).toHaveBeenCalledOnce();
     expect(tx.usageRecord.create).toHaveBeenCalledOnce();
   });

@@ -138,9 +138,153 @@ export class SubscriptionService {
     };
   }
 
+  async reconcileProcessingDuration(
+    videoId: string,
+    actualDurationSeconds: number,
+  ) {
+    if (!Number.isFinite(actualDurationSeconds) || actualDurationSeconds <= 0) {
+      throw new Error('Invalid actual source duration.');
+    }
+
+    const actualSeconds = Math.ceil(actualDurationSeconds);
+    const idempotencyKey = `video:${videoId}:duration-reconciliation`;
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const consumption = await tx.usageRecord.findFirst({
+          where: {
+            videoId,
+            type: 'CONSUMPTION',
+          },
+        });
+
+        if (!consumption) {
+          throw new Error(
+            `Processing reservation not found for video: ${videoId}`,
+          );
+        }
+
+        const existingAdjustment = await tx.usageRecord.findUnique({
+          where: { idempotencyKey },
+        });
+
+        if (existingAdjustment) {
+          return existingAdjustment;
+        }
+
+        const difference = actualSeconds - consumption.processingSeconds;
+
+        if (difference === 0) {
+          return null;
+        }
+
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(
+              ${`usage:${consumption.accountId}:${consumption.billingPeriodStart.toISOString()}`},
+              0
+            )
+          )
+        `;
+
+        if (difference > 0) {
+          const subscription = await tx.subscription.findUnique({
+            where: { accountId: consumption.accountId },
+            include: { plan: true },
+          });
+
+          const samePaidPeriod =
+            subscription &&
+            subscription.currentPeriodStart.getTime() ===
+              consumption.billingPeriodStart.getTime() &&
+            subscription.currentPeriodEnd.getTime() ===
+              consumption.billingPeriodEnd.getTime();
+
+          const periodStart = consumption.billingPeriodStart;
+          const periodEnd = consumption.billingPeriodEnd;
+
+          const isUtcCalendarMonth =
+            periodStart.getTime() ===
+              Date.UTC(
+                periodStart.getUTCFullYear(),
+                periodStart.getUTCMonth(),
+                1,
+              ) &&
+            periodEnd.getTime() ===
+              Date.UTC(
+                periodStart.getUTCFullYear(),
+                periodStart.getUTCMonth() + 1,
+                1,
+              );
+
+          let monthlyLimit: number;
+
+          if (samePaidPeriod) {
+            monthlyLimit = subscription.plan.monthlyProcessingSeconds;
+          } else if (isUtcCalendarMonth) {
+            const freePlan = await tx.subscriptionPlan.findUnique({
+              where: { code: 'FREE' },
+            });
+
+            if (!freePlan) {
+              throw new Error('Free subscription plan is not configured.');
+            }
+
+            monthlyLimit = freePlan.monthlyProcessingSeconds;
+          } else {
+            throw new Error(
+              'Cannot verify the original billing-period allowance for this duration increase.',
+            );
+          }
+
+          const records = await tx.usageRecord.findMany({
+            where: {
+              accountId: consumption.accountId,
+              billingPeriodStart: consumption.billingPeriodStart,
+              billingPeriodEnd: consumption.billingPeriodEnd,
+            },
+            select: {
+              type: true,
+              processingSeconds: true,
+            },
+          });
+
+          const consumedSeconds = records.reduce((total, record) => {
+            if (record.type === 'REFUND') {
+              return total - record.processingSeconds;
+            }
+
+            return total + record.processingSeconds;
+          }, 0);
+
+          if (consumedSeconds + difference > monthlyLimit) {
+            throw new Error(
+              'Insufficient processing allowance for the actual source duration.',
+            );
+          }
+        }
+
+        return tx.usageRecord.create({
+          data: {
+            accountId: consumption.accountId,
+            videoId,
+            type: 'ADJUSTMENT',
+            processingSeconds: difference,
+            reason: 'Reconciliation with actual source duration',
+            billingPeriodStart: consumption.billingPeriodStart,
+            billingPeriodEnd: consumption.billingPeriodEnd,
+            idempotencyKey,
+          },
+        });
+      },
+      {
+        isolationLevel: 'Serializable',
+      },
+    );
+  }
+
   async refundProcessingAllowance(videoId: string) {
     return this.prisma.$transaction(async (tx) => {
-      // Find the original processing consumption.
       const consumption = await tx.usageRecord.findFirst({
         where: {
           videoId,
@@ -154,7 +298,6 @@ export class SubscriptionService {
         );
       }
 
-      // Avoid creating duplicate refunds.
       const existingRefund = await tx.usageRecord.findUnique({
         where: {
           idempotencyKey: `video:${videoId}:refund`,
@@ -165,13 +308,33 @@ export class SubscriptionService {
         return existingRefund;
       }
 
-      // Restore the exact amount in the original billing period.
+      const adjustments = await tx.usageRecord.findMany({
+        where: {
+          videoId,
+          type: 'ADJUSTMENT',
+        },
+        select: {
+          processingSeconds: true,
+        },
+      });
+
+      const netConsumedSeconds =
+        consumption.processingSeconds +
+        adjustments.reduce(
+          (total, adjustment) => total + adjustment.processingSeconds,
+          0,
+        );
+
+      if (netConsumedSeconds <= 0) {
+        return null;
+      }
+
       return tx.usageRecord.create({
         data: {
           accountId: consumption.accountId,
-          videoId: consumption.videoId,
+          videoId,
           type: 'REFUND',
-          processingSeconds: consumption.processingSeconds,
+          processingSeconds: netConsumedSeconds,
           reason: 'System-caused processing failure',
           billingPeriodStart: consumption.billingPeriodStart,
           billingPeriodEnd: consumption.billingPeriodEnd,

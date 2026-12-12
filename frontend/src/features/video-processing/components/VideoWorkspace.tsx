@@ -287,11 +287,19 @@ export default function VideoWorkspace() {
       sourceKey,
       originalFileName,
       prompt,
+      durationSeconds,
     }: {
       sourceKey: string;
       originalFileName: string;
       prompt: string;
-    }) => createVideoJob({ sourceKey, originalFileName, prompt }),
+      durationSeconds: number;
+    }) =>
+      createVideoJob({
+        sourceKey,
+        originalFileName,
+        prompt,
+        durationSeconds,
+      }),
     onSuccess: (result) => {
       setActiveVideoId(result.videoId);
       toast.success("Clip extraction has started.");
@@ -475,11 +483,23 @@ export default function VideoWorkspace() {
       return;
     }
 
+    if (
+      durationSeconds === null ||
+      !Number.isFinite(durationSeconds) ||
+      durationSeconds <= 0
+    ) {
+      toast.error(
+        "Unable to determine this video's duration. Please upload it again.",
+      );
+      return;
+    }
+
     extractionMutation.mutate({
       sourceKey,
       originalFileName:
         file?.name ?? originalFileName ?? "Previously uploaded recording",
       prompt: prompt.trim(),
+      durationSeconds: durationSeconds,
     });
   });
 
@@ -1013,10 +1033,8 @@ Keep related questions and follow-up answers together in the same clip. Include 
                         : (generationLabel ?? "Finding more clips")}
                     </p>
                     <p className="mt-1 text-xs secondary-text-color">
-                      {readyClips.length} ready
-                      {uploadingClips.length > 0 &&
-                        ` · ${uploadingClips.length} uploading`}
-                      {" · "}New clips will appear here automatically.
+                      {readyClips.length} ready · Remaining clips are generating
+                      below.
                     </p>
 
                     {totalClips > 0 && (
@@ -1033,7 +1051,7 @@ Keep related questions and follow-up answers together in the same clip. Include 
 
             {/* Ready clips (grid layout unchanged) */}
             {readyClips.length > 0 && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
                 {readyClips.map((clip) => (
                   <article
                     key={clip.id}

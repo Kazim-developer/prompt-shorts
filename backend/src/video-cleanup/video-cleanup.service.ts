@@ -260,6 +260,170 @@ export class VideoCleanupService {
     );
   }
 
+  async cleanupOrphanedSourceCaches(): Promise<void> {
+    const now = new Date();
+
+    const candidates = await this.prisma.sourceFile.findMany({
+      where: {
+        videos: { none: {} },
+        cacheStatus: { in: ['READY', 'PROCESSING'] },
+        OR: [{ leaseExpiresAt: null }, { leaseExpiresAt: { lte: now } }],
+      },
+      select: {
+        id: true,
+        sourceKey: true,
+      },
+    });
+
+    let deletedCount = 0;
+
+    for (const candidate of candidates) {
+      try {
+        const deleted = await this.prisma.$transaction(
+          async (tx) => {
+            // Serialize cleanup against video creation for this source.
+            await tx.$executeRaw`
+            SELECT pg_advisory_xact_lock(
+              hashtextextended(${candidate.sourceKey}, 0)
+            )
+          `;
+
+            // Re-read the record after acquiring the lock.
+            const current = await tx.sourceFile.findUnique({
+              where: { id: candidate.id },
+              select: {
+                id: true,
+                sourceKey: true,
+                cachedObjectKey: true,
+                cacheStatus: true,
+                leaseExpiresAt: true,
+              },
+            });
+
+            if (!current) {
+              return false;
+            }
+
+            // Ensure this is still the same source.
+            if (current.sourceKey !== candidate.sourceKey) {
+              return false;
+            }
+
+            // Never delete a cache with an active lease.
+            if (current.leaseExpiresAt && current.leaseExpiresAt > new Date()) {
+              return false;
+            }
+
+            // Recheck references while holding the source lock.
+            const references = await tx.video.count({
+              where: {
+                sourceFileId: current.id,
+              },
+            });
+
+            if (references > 0) {
+              return false;
+            }
+
+            // Delete the cached R2 object before removing its DB record.
+            // If R2 deletion fails, the transaction rolls back.
+            if (current.cachedObjectKey) {
+              await this.storage.deleteFile(current.cachedObjectKey);
+            }
+
+            const result = await tx.sourceFile.deleteMany({
+              where: {
+                id: current.id,
+                sourceKey: current.sourceKey,
+                cacheStatus: current.cacheStatus,
+                OR: [
+                  { leaseExpiresAt: null },
+                  { leaseExpiresAt: { lte: new Date() } },
+                ],
+              },
+            });
+
+            return result.count > 0;
+          },
+          {
+            isolationLevel: 'ReadCommitted',
+          },
+        );
+
+        if (deleted) {
+          deletedCount++;
+          this.logger.log(`Deleted orphaned source cache: ${candidate.id}`);
+        }
+      } catch (error) {
+        this.logger.error(
+          `Source cache cleanup failed for ${candidate.id}:`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+
+    this.logger.log(
+      `Orphaned source cache cleanup completed. Deleted ${deletedCount} source caches.`,
+    );
+  }
+
+  async cleanupExpiredArtifactCaches(): Promise<void> {
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    const expiredConditions = {
+      updatedAt: { lte: cutoff },
+      OR: [{ leaseExpiresAt: null }, { leaseExpiresAt: { lte: now } }],
+      AND: [
+        {
+          OR: [
+            { cropLeaseExpiresAt: null },
+            { cropLeaseExpiresAt: { lte: now } },
+          ],
+        },
+      ],
+    };
+
+    const candidates = await this.prisma.sourceArtifactCache.findMany({
+      where: {
+        status: { in: ['READY', 'PROCESSING'] },
+        ...expiredConditions,
+      },
+      select: { sourceHash: true },
+    });
+
+    let deletedCount = 0;
+
+    for (const candidate of candidates) {
+      try {
+        const references = await this.prisma.sourceFile.count({
+          where: { sourceHash: candidate.sourceHash },
+        });
+
+        if (references > 0) continue;
+
+        const result = await this.prisma.sourceArtifactCache.deleteMany({
+          where: {
+            sourceHash: candidate.sourceHash,
+            status: { in: ['READY', 'PROCESSING'] },
+            ...expiredConditions,
+          },
+        });
+
+        deletedCount += result.count;
+      } catch (error) {
+        this.logger.error(
+          `Artifact cache cleanup failed for ${candidate.sourceHash}:`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+
+    this.logger.log(
+      `Expired artifact cache cleanup completed. Deleted ${deletedCount} records.`,
+    );
+  }
+
   async cleanupExpiredAuthRecords(): Promise<void> {
     const now = new Date();
 

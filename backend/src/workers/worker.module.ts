@@ -21,6 +21,7 @@ import { EmailModule } from '../email/email.module.js';
 import { SubscriptionModule } from '../subscription/subscription.module.js';
 import { validateEnvironment } from '../config/env.validation.js';
 import { ClipUploadProcessor } from './processors/clip-upload.processor.js';
+import { SourceCacheModule } from '../source-cache/source-cache.module.js';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { ClipUploadProcessor } from './processors/clip-upload.processor.js';
     DeepgramModule,
     SubscriptionModule,
     EmailModule,
+    SourceCacheModule,
   ],
   providers: [
     VideoProcessingProcessor,

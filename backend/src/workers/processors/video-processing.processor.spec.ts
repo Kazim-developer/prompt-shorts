@@ -2,6 +2,40 @@ import { describe, expect, it, vi } from 'vitest';
 import { writeFile } from 'node:fs/promises';
 import { VideoProcessingProcessor } from './video-processing.processor.js';
 
+const sourceFileId = 'source-file-001';
+
+const sourceMetadata = {
+  durationSeconds: 60,
+  width: 1920,
+  height: 1080,
+  codec: 'h264',
+  frameRate: 30,
+};
+
+const cropTimeline = {
+  videoWidth: 1920,
+  videoHeight: 1080,
+  cropWidth: 608,
+  cropHeight: 1080,
+  timeline: [{ timestamp: 0, x: 656 }],
+};
+
+const transcriptWords = [
+  { word: 'Hello', start: 0, end: 1 },
+  { word: 'world', start: 1, end: 2 },
+];
+
+function createSourceCache() {
+  return {
+    getOrCreate: vi.fn().mockResolvedValue({
+      filePath: '/tmp/test-source.mp4',
+      sourceHash: 'test-source-hash',
+      fileSizeBytes: 1024,
+      metadata: sourceMetadata,
+    }),
+  };
+}
+
 describe('VideoProcessingProcessor', () => {
   it('skips a job when its video no longer exists', async () => {
     const prisma = {
@@ -19,12 +53,14 @@ describe('VideoProcessingProcessor', () => {
       {} as never,
       {} as never,
       {} as never,
+      createSourceCache() as never,
     );
 
     const job = {
       id: 'test-video-001',
       data: {
         videoId: 'test-video-001',
+        sourceFileId,
         sourceKey: 'uploads/account-001/source.mp4',
         sourceHash: 'test-hash',
         prompt: 'Find interesting moments',
@@ -48,7 +84,9 @@ describe('VideoProcessingProcessor', () => {
       video: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'test-video-001',
+          sourceFileId,
           sourceKey: 'uploads/account-001/source.mp4',
+          sourceHash: 'test-source-hash',
           deletedAt: new Date(),
           status: 'PENDING',
           processingCheckpoint: null,
@@ -64,12 +102,14 @@ describe('VideoProcessingProcessor', () => {
       {} as never,
       {} as never,
       {} as never,
+      createSourceCache() as never,
     );
 
     const job = {
       id: 'test-video-001',
       data: {
         videoId: 'test-video-001',
+        sourceFileId,
         sourceKey: 'uploads/account-001/source.mp4',
         sourceHash: 'test-hash',
         prompt: 'Find interesting moments',
@@ -94,8 +134,13 @@ describe('VideoProcessingProcessor', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findFirst: vi.fn(),
       },
-      transcriptCache: {
-        findUnique: vi.fn(),
+      sourceArtifactCache: {
+        findUnique: vi.fn().mockResolvedValue({
+          status: 'READY',
+          words: transcriptWords,
+          sourceDuration: 60,
+          cropTimeline,
+        }),
         create: vi.fn(),
         updateMany: vi.fn(),
       },
@@ -104,7 +149,9 @@ describe('VideoProcessingProcessor', () => {
 
     const video = {
       id: 'test-video-001',
+      sourceFileId,
       sourceKey: 'uploads/account-001/source.mp4',
+      sourceHash: 'test-source-hash',
       deletedAt: null,
       status: 'PENDING',
       processingCheckpoint: null,
@@ -129,21 +176,9 @@ describe('VideoProcessingProcessor', () => {
     };
 
     const media = {
-      getVideoMetadata: vi.fn().mockResolvedValue({
-        durationSeconds: 60,
-        width: 1920,
-        height: 1080,
-        codec: 'h264',
-        frameRate: 30,
-      }),
+      getVideoMetadata: vi.fn().mockResolvedValue(sourceMetadata),
       extractAudio: vi.fn().mockResolvedValue(undefined),
-      generateCropTimeline: vi.fn().mockResolvedValue({
-        videoWidth: 1920,
-        videoHeight: 1080,
-        cropWidth: 608,
-        cropHeight: 1080,
-        timeline: [{ timestamp: 0, x: 656 }],
-      }),
+      generateCropTimeline: vi.fn().mockResolvedValue(cropTimeline),
       extractClip: vi.fn(async (_inputPath: string, outputPath: string) => {
         await writeFile(outputPath, Buffer.from('fake clip'));
       }),
@@ -169,10 +204,7 @@ describe('VideoProcessingProcessor', () => {
             {
               alternatives: [
                 {
-                  words: [
-                    { word: 'Hello', start: 0, end: 1 },
-                    { word: 'world', start: 1, end: 2 },
-                  ],
+                  words: transcriptWords,
                 },
               ],
             },
@@ -186,8 +218,11 @@ describe('VideoProcessingProcessor', () => {
     };
 
     const subscriptionService = {
-      refundProcessingAllowance: vi.fn().mockResolvedValue(undefined),
+      refundProcessingAllowance: vi.fn(),
+      reconcileProcessingDuration: vi.fn().mockResolvedValue(null),
     };
+
+    const sourceCache = createSourceCache();
 
     const processor = new VideoProcessingProcessor(
       storage as never,
@@ -197,14 +232,16 @@ describe('VideoProcessingProcessor', () => {
       deepgram as never,
       clipUploadQueue as never,
       subscriptionService as never,
+      sourceCache as never,
     );
 
     const job = {
       id: 'test-video-001',
       data: {
         videoId: video.id,
+        sourceFileId,
         sourceKey: video.sourceKey,
-        sourceHash: 'test-hash',
+        sourceHash: video.sourceHash,
         prompt: 'Find interesting moments',
       },
       attemptsMade: 0,
@@ -213,6 +250,12 @@ describe('VideoProcessingProcessor', () => {
 
     await expect(processor.process(job as never)).rejects.toThrow(
       'Processing lease no longer owned',
+    );
+
+    expect(sourceCache.getOrCreate).toHaveBeenCalledWith(
+      sourceFileId,
+      video.sourceKey,
+      expect.stringContaining('promptshorts-'),
     );
 
     expect(storage.uploadFile).not.toHaveBeenCalled();
@@ -236,7 +279,9 @@ describe('VideoProcessingProcessor', () => {
 
     const handedOffVideo = {
       id: videoId,
+      sourceFileId,
       sourceKey,
+      sourceHash,
       deletedAt: null,
       status: 'PROCESSING',
       processingJobId: null,
@@ -253,19 +298,14 @@ describe('VideoProcessingProcessor', () => {
             },
           ],
         },
-        cropTimeline: {
-          videoWidth: 1920,
-          videoHeight: 1080,
-          cropWidth: 608,
-          cropHeight: 1080,
-          timeline: [{ timestamp: 0, x: 656 }],
-        },
       },
     };
 
     const video = {
       id: videoId,
+      sourceFileId,
       sourceKey,
+      sourceHash,
       deletedAt: null,
       status: 'PENDING',
       processingCheckpoint: null,
@@ -280,14 +320,12 @@ describe('VideoProcessingProcessor', () => {
       clip: {
         count: vi.fn(),
       },
-      transcriptCache: {
+      sourceArtifactCache: {
         findUnique: vi.fn().mockResolvedValue({
           status: 'READY',
-          words: [
-            { word: 'Hello', start: 0, end: 1 },
-            { word: 'world', start: 1, end: 2 },
-          ],
+          words: transcriptWords,
           sourceDuration: 60,
+          cropTimeline,
         }),
         create: vi.fn(),
         updateMany: vi.fn(),
@@ -309,20 +347,8 @@ describe('VideoProcessingProcessor', () => {
     };
 
     const media = {
-      getVideoMetadata: vi.fn().mockResolvedValue({
-        durationSeconds: 60,
-        width: 1920,
-        height: 1080,
-        codec: 'h264',
-        frameRate: 30,
-      }),
-      generateCropTimeline: vi.fn().mockResolvedValue({
-        videoWidth: 1920,
-        videoHeight: 1080,
-        cropWidth: 608,
-        cropHeight: 1080,
-        timeline: [{ timestamp: 0, x: 656 }],
-      }),
+      getVideoMetadata: vi.fn().mockResolvedValue(sourceMetadata),
+      generateCropTimeline: vi.fn().mockResolvedValue(cropTimeline),
     };
 
     const clipSelection = {
@@ -348,7 +374,10 @@ describe('VideoProcessingProcessor', () => {
 
     const subscriptionService = {
       refundProcessingAllowance: vi.fn().mockResolvedValue(undefined),
+      reconcileProcessingDuration: vi.fn().mockResolvedValue(null),
     };
+
+    const sourceCache = createSourceCache();
 
     const processor = new VideoProcessingProcessor(
       storage as never,
@@ -358,12 +387,14 @@ describe('VideoProcessingProcessor', () => {
       deepgram as never,
       clipUploadQueue as never,
       subscriptionService as never,
+      sourceCache as never,
     );
 
     const job = {
       id: videoId,
       data: {
         videoId,
+        sourceFileId,
         sourceKey,
         sourceHash,
         prompt: 'Find interesting moments',
@@ -380,11 +411,13 @@ describe('VideoProcessingProcessor', () => {
       handedOffVideo,
       job,
       videoId,
+      sourceCache,
     };
   }
 
   it('does not reclaim or fail a video when the post-handoff count fails and clips remain', async () => {
     const fixture = createHandoffFixture();
+
     const {
       processor,
       prisma,
@@ -395,13 +428,11 @@ describe('VideoProcessingProcessor', () => {
       videoId,
     } = fixture;
 
-    // First attempt: claim, save checkpoints, then release the lease.
     prisma.video.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
-      // Retry: the video is already handed off, so the claim fails.
       .mockResolvedValueOnce({ count: 0 });
 
     prisma.clip.count
@@ -414,7 +445,6 @@ describe('VideoProcessingProcessor', () => {
 
     expect(clipUploadQueue.add).toHaveBeenCalledTimes(1);
 
-    // Simulate BullMQ retrying the same job.
     job.attemptsMade = 1;
 
     await expect(processor.process(job as never)).resolves.toBeUndefined();
@@ -425,13 +455,10 @@ describe('VideoProcessingProcessor', () => {
 
     expect(prisma.clip.count).toHaveBeenCalledTimes(2);
 
-    // One main claim on the first attempt and one failed claim on retry.
     expect(prisma.video.updateMany).toHaveBeenCalledTimes(5);
 
-    // The retry must not enqueue another upload job.
     expect(clipUploadQueue.add).toHaveBeenCalledTimes(1);
 
-    // The retry must leave clip workers in charge of completion.
     expect(prisma.video.updateMany).not.toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -448,11 +475,13 @@ describe('VideoProcessingProcessor', () => {
     expect(
       subscriptionService.refundProcessingAllowance,
     ).not.toHaveBeenCalled();
+
     expect(handedOffVideo.status).toBe('PROCESSING');
   });
 
   it('marks a handed-off video completed on retry when no uploading clips remain', async () => {
     const fixture = createHandoffFixture();
+
     const {
       processor,
       prisma,
@@ -467,9 +496,7 @@ describe('VideoProcessingProcessor', () => {
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
-      // Retry cannot claim the already-handed-off video.
       .mockResolvedValueOnce({ count: 0 })
-      // Retry reconciliation completes the video.
       .mockResolvedValueOnce({ count: 1 });
 
     prisma.clip.count

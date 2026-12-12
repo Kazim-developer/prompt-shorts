@@ -33,6 +33,7 @@ export class VideoProcessingService {
     sourceKey: string,
     originalFileName: string,
     prompt: string,
+    durationSeconds: number,
   ) {
     if (!sourceKey.startsWith(`uploads/${accountId}/`)) {
       throw new BadRequestException('Invalid upload key');
@@ -44,34 +45,22 @@ export class VideoProcessingService {
 
     const actualFileSizeBytes = await this.storage.getFileSize(sourceKey);
 
-    const workDir = await mkdtemp(join(tmpdir(), 'promptshorts-'));
-    const inputPath = join(workDir, 'source-video');
+    const video = await this.createVideoWithReservation(
+      accountId,
+      sourceKey,
+      originalFileName,
+      prompt,
+      durationSeconds,
+      actualFileSizeBytes,
+    );
 
     try {
-      await this.storage.downloadFile(sourceKey, inputPath);
-
-      const metadata = await this.media.getVideoMetadata(inputPath);
-
-      await this.media.validateVideoIntegrity(inputPath);
-
-      const sourceHash = await this.calculateSourceHash(inputPath);
-
-      const video = await this.createVideoWithReservation(
-        accountId,
-        sourceKey,
-        originalFileName,
-        prompt,
-        metadata.durationSeconds,
-        actualFileSizeBytes,
-        sourceHash,
-      );
-
       const job = await this.videoQueue.add(
         'process-video',
         {
           videoId: video.id,
+          sourceFileId: video.sourceFileId,
           sourceKey,
-          sourceHash,
           prompt,
         },
         {
@@ -86,26 +75,49 @@ export class VideoProcessingService {
         },
       );
 
-      return {
-        video,
-        job,
-      };
-    } finally {
-      await rm(workDir, {
-        recursive: true,
-        force: true,
+      return { video, job };
+    } catch (error) {
+      // Reverse the reservation without modifying the original consumption.
+      await this.prisma.$transaction(async (tx) => {
+        const consumption = await tx.usageRecord.findFirst({
+          where: {
+            videoId: video.id,
+            type: 'CONSUMPTION',
+          },
+        });
+
+        if (consumption) {
+          await tx.usageRecord.upsert({
+            where: {
+              idempotencyKey: `video:${video.id}:queue-failure-refund`,
+            },
+            create: {
+              accountId: consumption.accountId,
+              videoId: video.id,
+              type: 'REFUND',
+              processingSeconds: consumption.processingSeconds,
+              billingPeriodStart: consumption.billingPeriodStart,
+              billingPeriodEnd: consumption.billingPeriodEnd,
+              idempotencyKey: `video:${video.id}:queue-failure-refund`,
+            },
+            update: {},
+          });
+        }
+
+        await tx.video.updateMany({
+          where: {
+            id: video.id,
+            status: 'PENDING',
+          },
+          data: {
+            status: 'FAILED',
+            processingEndedAt: new Date(),
+          },
+        });
       });
+
+      throw error;
     }
-  }
-
-  private async calculateSourceHash(filePath: string): Promise<string> {
-    const hash = createHash('sha256');
-
-    for await (const chunk of createReadStream(filePath)) {
-      hash.update(chunk);
-    }
-
-    return hash.digest('hex');
   }
 
   private async createVideoWithReservation(
@@ -115,7 +127,6 @@ export class VideoProcessingService {
     prompt: string,
     durationSeconds: number,
     fileSizeBytes: number,
-    sourceHash: string,
   ) {
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       throw new BadRequestException('Invalid video duration');
@@ -127,20 +138,16 @@ export class VideoProcessingService {
 
     const requestedSeconds = Math.ceil(durationSeconds);
 
-    // Retry PostgreSQL serialization conflicts.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         return await this.prisma.$transaction(
           async (tx) => {
-            // Serialize extraction creation with cleanup for this source.
             await tx.$executeRaw`
-  SELECT pg_advisory_xact_lock(
-    hashtextextended(${sourceKey}, 0)
-  )
-`;
+            SELECT pg_advisory_xact_lock(
+              hashtextextended(${sourceKey}, 0)
+            )
+          `;
 
-            // Recheck storage after acquiring the lock.
-            // Cleanup may have deleted the source while validation was running.
             if (!(await this.storage.fileExists(sourceKey))) {
               throw new BadRequestException(
                 'Uploaded video not found in storage',
@@ -165,18 +172,18 @@ export class VideoProcessingService {
                   where: { code: 'FREE' },
                 });
 
-            const plan = hasPaidAccess ? subscription.plan : freePlan;
+            const plan = hasPaidAccess ? subscription!.plan : freePlan;
 
             if (!plan) {
               throw new Error('Free subscription plan is not configured.');
             }
 
             const periodStart = hasPaidAccess
-              ? subscription.currentPeriodStart
+              ? subscription!.currentPeriodStart
               : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
             const periodEnd = hasPaidAccess
-              ? subscription.currentPeriodEnd
+              ? subscription!.currentPeriodEnd
               : new Date(
                   Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
                 );
@@ -222,11 +229,20 @@ export class VideoProcessingService {
               );
             }
 
+            const sourceFile = await tx.sourceFile.upsert({
+              where: { sourceKey },
+              create: {
+                sourceKey,
+                cacheStatus: 'PROCESSING',
+              },
+              update: {},
+            });
+
             const video = await tx.video.create({
               data: {
                 accountId,
+                sourceFileId: sourceFile.id,
                 sourceKey,
-                sourceHash,
                 originalFileName,
                 prompt,
                 status: 'PENDING',
