@@ -170,7 +170,7 @@ export class AuthService {
 
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
 
-    const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
+    const resetUrl = `${frontendUrl}/auth/reset-password?token=${resetToken}`;
 
     await this.emailQueue.add(
       'password-reset',

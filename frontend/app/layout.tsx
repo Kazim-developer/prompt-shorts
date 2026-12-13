@@ -9,23 +9,25 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://promptshorts.app"),
 
   title: {
-    default: "PromptShorts – AI Podcast Clip Generator",
+    default: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
     template: "%s | PromptShorts",
   },
 
   description:
-    "Turn long podcasts and conversations into engaging short-form video clips with AI. Upload your video, describe the moments you want, and let PromptShorts find the highlights automatically.",
+    "Upload your podcast, describe the moment you want in one prompt, and get 9:16 clips for YouTube Shorts, Reels and TikTok. 50+ languages. Start free.",
 
   applicationName: "PromptShorts",
 
   keywords: [
     "AI podcast clip generator",
+    "podcast to shorts",
     "podcast clipping tool",
     "AI video clip generator",
-    "podcast shorts",
-    "short-form video generator",
+    "9:16 vertical video clips",
+    "YouTube Shorts generator",
+    "Instagram Reels clips",
+    "TikTok clips from podcasts",
     "automated video clipping",
-    "AI video editing",
   ],
 
   alternates: {
@@ -36,16 +38,17 @@ export const metadata: Metadata = {
     type: "website",
     url: "https://promptshorts.app",
     siteName: "PromptShorts",
-    title: "PromptShorts – AI Podcast Clip Generator",
+    locale: "en_US",
+    title: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
     description:
-      "Transform long podcasts into engaging short-form clips with AI. Find the moments that matter and create shareable videos effortlessly.",
+      "Describe the moment, skip the editing. PromptShorts finds it in your episode and delivers 9:16 clips ready for Shorts, Reels and TikTok.",
   },
 
   twitter: {
     card: "summary_large_image",
-    title: "PromptShorts – AI Podcast Clip Generator",
+    title: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
     description:
-      "Turn long podcasts into engaging short-form video clips with AI.",
+      "One prompt turns your full podcast episode into vertical clips for Shorts, Reels and TikTok. 50+ languages supported.",
   },
 
   robots: {

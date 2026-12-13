@@ -5,6 +5,7 @@ import {
   Clock3,
   Download,
   FileVideo,
+  Languages,
   MessageSquareText,
   Play,
   ShieldCheck,
@@ -59,6 +60,19 @@ const newWay = [
   "AI finds it across the whole episode",
   "Every clip comes out in 9:16",
   "Download all your clips at once",
+];
+
+const languageExamples = [
+  "English",
+  "Español",
+  "Français",
+  "Deutsch",
+  "Português",
+  "हिन्दी",
+  "日本語",
+  "Italiano",
+  "Nederlands",
+  "Türkçe",
 ];
 
 const PRIMARY_BUTTON =
@@ -156,6 +170,10 @@ export default function MarketingHome() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Check size={15} className="text-[#6a4dff]" /> No editing skills
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check size={15} className="text-[#6a4dff]" /> 50+ languages
+              supported
             </span>
           </div>
 
@@ -455,6 +473,42 @@ export default function MarketingHome() {
         </div>
       </section>
 
+      {/* ================= Languages ================= */}
+      <section className="surface-background border-y border-color px-6 py-20 sm:py-24">
+        <div className="center-section">
+          <div className="mx-auto max-w-3xl text-center">
+            <span className="mx-auto mb-5 flex size-12 items-center justify-center rounded-2xl bg-[#6a4dff]/10 text-[#6a4dff]">
+              <Languages size={22} />
+            </span>
+            <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-[#6a4dff]">
+              50+ languages
+            </p>
+            <h2 className="heading-color text-3xl font-bold tracking-tight sm:text-4xl">
+              Record in your language. We&apos;ll find the moment.
+            </h2>
+            <p className="secondary-text-color mt-4 leading-7">
+              PromptShorts understands episodes in more than 50 languages, so
+              you can describe the moment you want and extract clips from
+              podcasts and interviews in the language your audience speaks.
+            </p>
+          </div>
+
+          <div className="mx-auto mt-10 flex max-w-3xl flex-wrap justify-center gap-2.5">
+            {languageExamples.map((language) => (
+              <span
+                key={language}
+                className="heading-color rounded-full border border-color px-4 py-2 text-sm font-medium transition hover:border-[#6a4dff]/40 hover:text-[#6a4dff]"
+              >
+                {language}
+              </span>
+            ))}
+            <span className="rounded-full bg-[#6a4dff]/10 px-4 py-2 text-sm font-semibold text-[#6a4dff]">
+              + 40 more
+            </span>
+          </div>
+        </div>
+      </section>
+
       {/* ================= Final CTA ================= */}
       <section className="px-6 pb-24 sm:pb-28">
         <div className="center-section">
@@ -495,6 +549,9 @@ export default function MarketingHome() {
                 </span>
                 <span className="inline-flex items-center gap-2">
                   <ShieldCheck size={15} /> Uploads deleted after 24 hours
+                </span>
+                <span className="inline-flex items-center gap-2">
+                  <Languages size={15} /> 50+ languages
                 </span>
                 <span className="inline-flex items-center gap-2">
                   <Clock3 size={15} /> Minutes, not hours
