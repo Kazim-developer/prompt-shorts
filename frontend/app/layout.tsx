@@ -3,6 +3,7 @@ import { QueryProvider } from "@/providers/query-provider";
 import "./globals.css";
 import { ToastProvider } from "@/providers/toast-provider";
 import { Analytics } from "@vercel/analytics/next";
+import { Fraunces } from "next/font/google";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://promptshorts.app"),
@@ -57,9 +58,16 @@ export const metadata: Metadata = {
   },
 };
 
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className={`${fraunces.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <QueryProvider>
           {children}
