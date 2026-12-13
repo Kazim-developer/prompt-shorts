@@ -55,7 +55,7 @@ export default function SignupForm() {
 
     onSuccess: () => {
       toast.success("Account created successfully. Please verify your email.");
-      router.replace("/login");
+      router.replace("/auth/login");
     },
 
     onError: (error: unknown) => {
@@ -76,26 +76,27 @@ export default function SignupForm() {
   const onSubmit = (data: SignupData) => {
     if (isPending) return;
 
-    mutate(data);
+    mutate({
+      ...data,
+      name: data.name.trim(),
+    });
   };
 
   return (
-    <section className="signup-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
+    <section className="signup-form relative mx-auto my-5 w-[90%] min-w-[300px] max-w-[460px] rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
       <div className="h-[3px] bg-gradient-to-r from-transparent via-[#6a4dff] to-transparent" />
 
       <div className="p-6 sm:p-8">
         {/* Brand */}
         <div className="mb-7 flex justify-center">
-          <Link href="/" aria-label="PromptShorts home" className="inline-flex">
-            <Image
-              src="/assets/logo.png"
-              alt="PromptShorts"
-              width={200}
-              height={48}
-              priority
-              className="h-10 w-auto transition hover:opacity-80"
-            />
-          </Link>
+          <Image
+            src="/assets/logo.png"
+            alt="PromptShorts"
+            width={200}
+            height={48}
+            priority
+            className="h-10 w-auto transition"
+          />
         </div>
 
         <div className="mb-6 text-center">
@@ -113,7 +114,15 @@ export default function SignupForm() {
 
         <form className="flex flex-col gap-4" onSubmit={handleSubmit(onSubmit)}>
           <input
-            {...register("name")}
+            {...register("name", {
+              required: "Full name is required",
+              validate: (value) =>
+                value.trim().length > 0 || "Full name is required",
+              maxLength: {
+                value: 100,
+                message: "Name cannot exceed 100 characters",
+              },
+            })}
             ref={(element) => {
               register("name").ref(element);
               nameRef.current = element;
@@ -167,7 +176,7 @@ export default function SignupForm() {
         <p className="mt-6 text-center text-sm secondary-text-color">
           Already have an account?{" "}
           <Link
-            href="/login"
+            href="/auth/login"
             className="font-semibold text-[#6a4dff] hover:underline"
           >
             Login

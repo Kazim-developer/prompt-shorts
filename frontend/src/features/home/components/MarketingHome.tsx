@@ -133,7 +133,7 @@ export default function MarketingHome() {
           </p>
 
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/login" className={PRIMARY_BUTTON}>
+            <Link href="/auth/login" className={PRIMARY_BUTTON}>
               Create your first clips
               <ArrowRight size={18} />
             </Link>
@@ -479,7 +479,7 @@ export default function MarketingHome() {
               </p>
 
               <Link
-                href="/login"
+                href="/auth/login"
                 className="mt-9 inline-flex items-center gap-2 rounded-xl bg-white px-8 py-3.5 font-semibold text-[#6a4dff] shadow-lg transition hover:bg-white/90"
               >
                 Get started free

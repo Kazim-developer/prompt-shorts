@@ -29,28 +29,28 @@ export default function Footer() {
             className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 text-sm sm:justify-end sm:gap-x-6"
           >
             <Link
-              href="/founder"
+              href="/about-founder"
               className="secondary-text-color transition-colors hover:text-[#6a4dff]"
             >
-              Founder
+              About Founder
             </Link>
 
             <Link
-              href="/privacy"
+              href="/privacy-policy"
               className="secondary-text-color transition-colors hover:text-[#6a4dff]"
             >
               Privacy Policy
             </Link>
 
             <Link
-              href="/terms"
+              href="/terms-of-service"
               className="secondary-text-color transition-colors hover:text-[#6a4dff]"
             >
               Terms of Service
             </Link>
 
             <Link
-              href="/refund"
+              href="/refund-policy"
               className="secondary-text-color transition-colors hover:text-[#6a4dff]"
             >
               Refund Policy

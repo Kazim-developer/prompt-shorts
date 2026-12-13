@@ -27,7 +27,7 @@ type ResetPasswordFormData = {
 };
 
 const cardClass =
-  "reset-password-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]";
+  "reset-password-form relative mx-auto my-5 w-[90%] min-w-[300px] max-w-[460px] rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]";
 
 const inputClass =
   "w-full rounded-xl border border-color surface-background px-4 py-3 text-sm heading-color outline-none transition placeholder:text-gray-400 focus:border-[#6a4dff] focus:ring-4 focus:ring-[#6a4dff]/10";
@@ -42,16 +42,14 @@ function AccentLine() {
 function BrandLogo() {
   return (
     <div className="mb-7 flex justify-center">
-      <Link href="/" aria-label="PromptShorts home" className="inline-flex">
-        <Image
-          src="/assets/logo.png"
-          alt="PromptShorts"
-          width={200}
-          height={48}
-          priority
-          className="h-10 w-auto transition hover:opacity-80"
-        />
-      </Link>
+      <Image
+        src="/assets/logo.png"
+        alt="PromptShorts"
+        width={200}
+        height={48}
+        priority
+        className="h-10 w-auto transition"
+      />
     </div>
   );
 }
@@ -102,7 +100,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
 
     onSuccess: () => {
       toast.success("Password updated successfully. Please log in.");
-      router.replace("/login");
+      router.replace("/auth/login");
     },
 
     onError: (error: unknown) => {
@@ -183,7 +181,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
           </p>
 
           <Link
-            href="/forgot-password"
+            href="/auth/forgot-password"
             className="mt-6 inline-flex items-center justify-center rounded-xl bg-[#6a4dff] px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#6a4dff]/20 transition hover:bg-[#5638e8]"
           >
             Request another reset link
@@ -267,7 +265,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
         <p className="mt-6 text-center text-sm secondary-text-color">
           Link invalid or expired?{" "}
           <Link
-            href="/forgot-password"
+            href="/auth/request-reset-password-url"
             className="font-semibold text-[#6a4dff] hover:underline"
           >
             Get again

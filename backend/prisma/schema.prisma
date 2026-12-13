@@ -21,7 +21,7 @@ model Account {
   id              String      @id @default(uuid())
   email           String      @unique
   role            AccountRole @default(USER)
-  name            String?
+  name            String
   emailVerifiedAt DateTime?
 
   polarCustomerId String? @unique

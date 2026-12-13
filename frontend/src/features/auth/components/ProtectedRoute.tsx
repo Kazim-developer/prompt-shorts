@@ -23,7 +23,9 @@ export default function ProtectedRoute({
     if (isUnauthorized) {
       const currentPath = window.location.pathname + window.location.search;
 
-      router.replace(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
+      router.replace(
+        `/auth/login?callbackUrl=${encodeURIComponent(currentPath)}`,
+      );
     }
   }, [isUnauthorized, router]);
 

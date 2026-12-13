@@ -47,7 +47,7 @@ export default function ForgotPasswordForm() {
 
     onSuccess: (data) => {
       toast.success(data.message);
-      router.replace("/login");
+      router.replace("/auth/login");
     },
 
     onError: (error: unknown) => {
@@ -79,27 +79,25 @@ export default function ForgotPasswordForm() {
   });
 
   return (
-    <section className="forget-password-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
+    <section className="forget-password-form relative mx-auto my-5 w-[90%] min-w-[300px] max-w-[460px] rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
       <div className="h-[3px] bg-gradient-to-r from-transparent via-[#6a4dff] to-transparent" />
 
       <div className="p-6 sm:p-8">
         {/* Brand */}
         <div className="mb-7 flex justify-center">
-          <Link href="/" aria-label="PromptShorts home" className="inline-flex">
-            <Image
-              src="/assets/logo.png"
-              alt="PromptShorts"
-              width={200}
-              height={48}
-              priority
-              className="h-10 w-auto transition hover:opacity-80"
-            />
-          </Link>
+          <Image
+            src="/assets/logo.png"
+            alt="PromptShorts"
+            width={200}
+            height={48}
+            priority
+            className="h-10 w-auto transition"
+          />
         </div>
 
         <div className="mb-6 text-center">
           <h1 className="text-2xl font-semibold tracking-tight heading-color">
-            Get reset password link
+            Get reset password URL
           </h1>
           <p className="mt-2 text-sm leading-6 secondary-text-color">
             Enter the email linked to your account and we&apos;ll send you a
@@ -145,7 +143,7 @@ export default function ForgotPasswordForm() {
 
         <div className="mt-6 text-center">
           <Link
-            href="/login"
+            href="/auth/login"
             className="group inline-flex items-center gap-1.5 text-sm font-medium secondary-text-color transition hover:text-[#6a4dff]"
           >
             <ArrowLeft

@@ -3,15 +3,14 @@ import {
   IsString,
   MinLength,
   MaxLength,
-  IsOptional,
   IsNotEmpty,
 } from 'class-validator';
 
 export class RegisterDto {
-  @IsOptional()
   @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
-  name?: string;
+  name: string;
 
   @IsEmail()
   @MaxLength(254)

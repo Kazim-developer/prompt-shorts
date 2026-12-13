@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -27,6 +28,15 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     const email = dto.email.trim().toLowerCase();
+    const name = dto.name.trim();
+
+    if (!name) {
+      throw new BadRequestException('Name is required');
+    }
+
+    if (name.toLowerCase() === email) {
+      throw new BadRequestException('Name and email cannot be the same');
+    }
 
     const existingAccount = await this.prisma.account.findFirst({
       where: { email },
@@ -53,7 +63,7 @@ export class AuthService {
         const newAccount = await tx.account.create({
           data: {
             email,
-            name: dto.name?.trim() || null,
+            name,
             provider: AuthProvider.CREDENTIALS,
             providerAccountId: email,
             passwordHash,
@@ -333,7 +343,7 @@ export class AuthService {
 
     const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
 
-    const verificationUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+    const verificationUrl = `${frontendUrl}/auth/verify-email?token=${verificationToken}`;
 
     await this.emailQueue.add(
       'verification',
@@ -427,8 +437,8 @@ export class AuthService {
     }
 
     const email = googleUser.email.trim().toLowerCase();
+    const googleName = googleUser.name?.trim() || null;
 
-    // Find an existing account using this Google identity.
     const existingGoogleAccount = await this.prisma.account.findUnique({
       where: {
         provider_providerAccountId: {
@@ -441,7 +451,6 @@ export class AuthService {
       },
     });
 
-    // Reject if another PromptShorts account already owns this email.
     const existingEmailAccount = await this.prisma.account.findFirst({
       where: { email },
       select: {
@@ -469,14 +478,14 @@ export class AuthService {
         provider: AuthProvider.GOOGLE,
         providerAccountId: googleUser.providerAccountId,
         email,
-        name: googleUser.name,
+        name: googleName ?? 'Google User',
         emailVerifiedAt: new Date(),
         accessToken: googleUser.accessToken,
         refreshToken: googleUser.refreshToken,
       },
       update: {
         email,
-        name: googleUser.name,
+        ...(googleName ? { name: googleName } : {}),
         emailVerifiedAt: new Date(),
         accessToken: googleUser.accessToken,
         refreshToken: googleUser.refreshToken,

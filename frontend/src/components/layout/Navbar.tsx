@@ -34,7 +34,7 @@ export default function Navbar() {
             ) : isAuthenticated ? (
               <>
                 <Link
-                  href="/pricing"
+                  href="/upgrade"
                   className="secondary-text-color transition hover:text-[#6a4dff]"
                 >
                   Upgrade
@@ -68,14 +68,14 @@ export default function Navbar() {
                 </Link>
 
                 <Link
-                  href="/login"
+                  href="/auth/login"
                   className="secondary-text-color transition hover:text-[#6a4dff]"
                 >
                   Log in
                 </Link>
 
                 <Link
-                  href="/signup"
+                  href="/auth/signup"
                   className="button-color rounded-lg px-5 py-2.5 text-white transition hover:opacity-90"
                 >
                   Get started

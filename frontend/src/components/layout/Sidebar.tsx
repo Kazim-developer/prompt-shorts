@@ -49,7 +49,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           </div>
 
           <nav className="flex flex-1 flex-col gap-2">
-            <Link href="/pricing" className={linkClass} onClick={onClose}>
+            <Link href="/upgrade" className={linkClass} onClick={onClose}>
               Upgrade
             </Link>
 
@@ -78,12 +78,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               Pricing
             </Link>
 
-            <Link href="/login" className={linkClass} onClick={onClose}>
+            <Link href="/auth/login" className={linkClass} onClick={onClose}>
               Log in
             </Link>
 
             <Link
-              href="/signup"
+              href="/auth/signup"
               className="mt-2 rounded-lg bg-[#6a4dff] px-4 py-3 text-center text-sm font-semibold text-white transition hover:opacity-90"
               onClick={onClose}
             >

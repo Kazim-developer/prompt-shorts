@@ -24,11 +24,14 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       );
     }
 
+    const name =
+      profile.displayName?.trim() || profile.name?.givenName?.trim() || null;
+
     return {
       provider: 'google' as const,
       providerAccountId: profile.id,
       email: email.trim().toLowerCase(),
-      name: profile.displayName || null,
+      name,
       emailVerified,
       accessToken,
       refreshToken: refreshToken || null,

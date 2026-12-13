@@ -90,22 +90,20 @@ export default function LoginForm() {
   };
 
   return (
-    <section className="login-form relative m-5 w-[90%] min-w-[300px] max-w-[460px] overflow-hidden rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
+    <section className="login-form relative mx-auto my-5 w-[90%] min-w-[300px] max-w-[460px] rounded-3xl border border-color surface-background shadow-2xl shadow-[#6a4dff]/[0.08]">
       <div className="h-[3px] bg-gradient-to-r from-transparent via-[#6a4dff] to-transparent" />
 
       <div className="p-6 sm:p-8">
         {/* Brand */}
         <div className="mb-7 flex justify-center">
-          <Link href="/" aria-label="PromptShorts home" className="inline-flex">
-            <Image
-              src="/assets/logo.png"
-              alt="PromptShorts"
-              width={200}
-              height={48}
-              priority
-              className="h-10 w-auto transition hover:opacity-80"
-            />
-          </Link>
+          <Image
+            src="/assets/logo.png"
+            alt="PromptShorts"
+            width={200}
+            height={48}
+            priority
+            className="h-10 w-auto transition"
+          />
         </div>
 
         <div className="mb-6 text-center">
@@ -151,7 +149,7 @@ export default function LoginForm() {
             />
 
             <Link
-              href="/forgot-password"
+              href="/auth/request-reset-password-url"
               className="text-sm font-semibold text-[#6a4dff] hover:underline"
             >
               Forgot Password?
@@ -178,7 +176,7 @@ export default function LoginForm() {
           <p>
             Don&apos;t have an account?{" "}
             <Link
-              href="/signup"
+              href="/auth/signup"
               className="font-semibold text-[#6a4dff] hover:underline"
             >
               Sign Up
@@ -188,7 +186,7 @@ export default function LoginForm() {
           <p>
             Is Email not verified?{" "}
             <Link
-              href="/request-email-verification"
+              href="/auth/request-email-verification"
               className="font-semibold text-[#6a4dff] hover:underline"
             >
               Click here
