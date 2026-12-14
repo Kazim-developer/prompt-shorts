@@ -59,6 +59,12 @@ export const metadata: Metadata = {
       follow: true,
     },
   },
+
+  icons: {
+    icon: "/assets/webtab-icon.png",
+    shortcut: "/assets/webtab-icon.png",
+    apple: "/assets/webtab-icon.png",
+  },
 };
 
 const fraunces = Fraunces({
