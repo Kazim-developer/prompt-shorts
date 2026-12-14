@@ -162,6 +162,7 @@ model SourceFile {
   leaseExpiresAt  DateTime?
 
   videos Video[]
+  usageRecords UsageRecord[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -298,6 +299,7 @@ model UsageRecord {
   id        String  @id @default(uuid())
   accountId String
   videoId   String?
+  sourceFileId String?
 
   type              UsageRecordType
   processingSeconds Int
@@ -307,14 +309,20 @@ model UsageRecord {
   billingPeriodEnd   DateTime
 
   idempotencyKey String @unique
+  chargeAttemptId String?
+
+  monthlyLimitSeconds Int?
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   video   Video?  @relation(fields: [videoId], references: [id], onDelete: SetNull)
+  sourceFile SourceFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
   @@index([accountId, billingPeriodStart, billingPeriodEnd])
   @@index([videoId])
+  @@index([sourceFileId])
+  @@index([chargeAttemptId])
   @@map("usage_records")
 }
 

@@ -147,22 +147,99 @@ export class SubscriptionService {
     }
 
     const actualSeconds = Math.ceil(actualDurationSeconds);
-    const idempotencyKey = `video:${videoId}:duration-reconciliation`;
 
     return this.prisma.$transaction(
       async (tx) => {
-        const consumption = await tx.usageRecord.findFirst({
-          where: {
-            videoId,
-            type: 'CONSUMPTION',
+        const video = await tx.video.findUnique({
+          where: { id: videoId },
+          select: {
+            id: true,
+            accountId: true,
+            sourceFileId: true,
+            sourceKey: true,
+            createdAt: true,
           },
+        });
+
+        if (!video?.sourceFileId) {
+          throw new Error(`Source file not found for video: ${videoId}`);
+        }
+
+        await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${video.sourceKey}, 0)
+        )
+      `;
+
+        const periodFilter = {
+          billingPeriodStart: { lte: video.createdAt },
+          billingPeriodEnd: { gt: video.createdAt },
+        };
+
+        const consumptions = await tx.usageRecord.findMany({
+          where: {
+            accountId: video.accountId,
+            sourceFileId: video.sourceFileId,
+            type: 'CONSUMPTION',
+            ...periodFilter,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+
+        if (consumptions.length === 0) {
+          throw new Error(
+            `Source processing reservation not found for video: ${videoId}`,
+          );
+        }
+
+        const refunds = await tx.usageRecord.findMany({
+          where: {
+            accountId: video.accountId,
+            sourceFileId: video.sourceFileId,
+            type: 'REFUND',
+            ...periodFilter,
+          },
+          select: {
+            chargeAttemptId: true,
+            videoId: true,
+          },
+        });
+
+        const refundedAttempts = new Set(
+          refunds
+            .map((refund) => refund.chargeAttemptId ?? refund.videoId)
+            .filter((id): id is string => id !== null),
+        );
+
+        const consumption = consumptions.find((record) => {
+          const attemptId = record.chargeAttemptId ?? record.videoId;
+
+          return attemptId !== null && !refundedAttempts.has(attemptId);
         });
 
         if (!consumption) {
           throw new Error(
-            `Processing reservation not found for video: ${videoId}`,
+            `No active source processing reservation found for video: ${videoId}`,
           );
         }
+
+        const chargeAttemptId =
+          consumption.chargeAttemptId ?? consumption.videoId;
+
+        if (!chargeAttemptId) {
+          throw new Error('Charge attempt identity is missing.');
+        }
+
+        await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(
+            ${`usage:${consumption.accountId}:${consumption.billingPeriodStart.toISOString()}`},
+            0
+          )
+        )
+      `;
+
+        const idempotencyKey = `source:${video.sourceFileId}:attempt:${chargeAttemptId}:duration-reconciliation`;
 
         const existingAdjustment = await tx.usageRecord.findUnique({
           where: { idempotencyKey },
@@ -178,62 +255,17 @@ export class SubscriptionService {
           return null;
         }
 
-        await tx.$executeRaw`
-          SELECT pg_advisory_xact_lock(
-            hashtextextended(
-              ${`usage:${consumption.accountId}:${consumption.billingPeriodStart.toISOString()}`},
-              0
-            )
-          )
-        `;
-
         if (difference > 0) {
-          const subscription = await tx.subscription.findUnique({
-            where: { accountId: consumption.accountId },
-            include: { plan: true },
-          });
+          const monthlyLimit = consumption.monthlyLimitSeconds;
 
-          const samePaidPeriod =
-            subscription &&
-            subscription.currentPeriodStart.getTime() ===
-              consumption.billingPeriodStart.getTime() &&
-            subscription.currentPeriodEnd.getTime() ===
-              consumption.billingPeriodEnd.getTime();
-
-          const periodStart = consumption.billingPeriodStart;
-          const periodEnd = consumption.billingPeriodEnd;
-
-          const isUtcCalendarMonth =
-            periodStart.getTime() ===
-              Date.UTC(
-                periodStart.getUTCFullYear(),
-                periodStart.getUTCMonth(),
-                1,
-              ) &&
-            periodEnd.getTime() ===
-              Date.UTC(
-                periodStart.getUTCFullYear(),
-                periodStart.getUTCMonth() + 1,
-                1,
-              );
-
-          let monthlyLimit: number;
-
-          if (samePaidPeriod) {
-            monthlyLimit = subscription.plan.monthlyProcessingSeconds;
-          } else if (isUtcCalendarMonth) {
-            const freePlan = await tx.subscriptionPlan.findUnique({
-              where: { code: 'FREE' },
-            });
-
-            if (!freePlan) {
-              throw new Error('Free subscription plan is not configured.');
-            }
-
-            monthlyLimit = freePlan.monthlyProcessingSeconds;
-          } else {
+          if (
+            monthlyLimit === null ||
+            monthlyLimit === undefined ||
+            !Number.isSafeInteger(monthlyLimit) ||
+            monthlyLimit <= 0
+          ) {
             throw new Error(
-              'Cannot verify the original billing-period allowance for this duration increase.',
+              'The original billing-period allowance snapshot is unavailable.',
             );
           }
 
@@ -267,7 +299,10 @@ export class SubscriptionService {
         return tx.usageRecord.create({
           data: {
             accountId: consumption.accountId,
-            videoId,
+            videoId: consumption.videoId,
+            sourceFileId: video.sourceFileId,
+            chargeAttemptId,
+            monthlyLimitSeconds: consumption.monthlyLimitSeconds,
             type: 'ADJUSTMENT',
             processingSeconds: difference,
             reason: 'Reconciliation with actual source duration',
@@ -284,64 +319,135 @@ export class SubscriptionService {
   }
 
   async refundProcessingAllowance(videoId: string) {
-    return this.prisma.$transaction(async (tx) => {
-      const consumption = await tx.usageRecord.findFirst({
-        where: {
-          videoId,
-          type: 'CONSUMPTION',
-        },
-      });
+    return this.prisma.$transaction(
+      async (tx) => {
+        const video = await tx.video.findUnique({
+          where: { id: videoId },
+          select: {
+            id: true,
+            accountId: true,
+            sourceFileId: true,
+            sourceKey: true,
+            createdAt: true,
+          },
+        });
 
-      if (!consumption) {
-        throw new Error(
-          `Processing consumption record not found for video: ${videoId}`,
-        );
-      }
+        if (!video?.sourceFileId) {
+          return null;
+        }
 
-      const existingRefund = await tx.usageRecord.findUnique({
-        where: {
-          idempotencyKey: `video:${videoId}:refund`,
-        },
-      });
+        // Serialize refunds against new reservations for this source.
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(${video.sourceKey}, 0)
+          )
+        `;
 
-      if (existingRefund) {
-        return existingRefund;
-      }
+        const consumption = await tx.usageRecord.findFirst({
+          where: {
+            accountId: video.accountId,
+            sourceFileId: video.sourceFileId,
+            videoId,
+            type: 'CONSUMPTION',
+            billingPeriodStart: { lte: video.createdAt },
+            billingPeriodEnd: { gt: video.createdAt },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
 
-      const adjustments = await tx.usageRecord.findMany({
-        where: {
-          videoId,
-          type: 'ADJUSTMENT',
-        },
-        select: {
-          processingSeconds: true,
-        },
-      });
+        // Only the extraction that created the charge can refund it.
+        if (!consumption) {
+          return null;
+        }
 
-      const netConsumedSeconds =
-        consumption.processingSeconds +
-        adjustments.reduce(
-          (total, adjustment) => total + adjustment.processingSeconds,
-          0,
-        );
+        const chargeAttemptId =
+          consumption.chargeAttemptId ?? consumption.videoId;
 
-      if (netConsumedSeconds <= 0) {
-        return null;
-      }
+        if (!chargeAttemptId) {
+          return null;
+        }
 
-      return tx.usageRecord.create({
-        data: {
-          accountId: consumption.accountId,
-          videoId,
-          type: 'REFUND',
-          processingSeconds: netConsumedSeconds,
-          reason: 'System-caused processing failure',
-          billingPeriodStart: consumption.billingPeriodStart,
-          billingPeriodEnd: consumption.billingPeriodEnd,
-          idempotencyKey: `video:${videoId}:refund`,
-        },
-      });
-    });
+        const refundKey = `source:${video.sourceFileId}:attempt:${chargeAttemptId}:refund`;
+
+        // Lock the account's billing-period ledger as well.
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(
+              ${`usage:${consumption.accountId}:${consumption.billingPeriodStart.toISOString()}`},
+              0
+            )
+          )
+        `;
+
+        const existingRefund = await tx.usageRecord.findUnique({
+          where: { idempotencyKey: refundKey },
+        });
+
+        if (existingRefund) {
+          return existingRefund;
+        }
+
+        // Do not refund a charge already shared by another extraction.
+        const otherExtractions = await tx.video.count({
+          where: {
+            sourceFileId: video.sourceFileId,
+            id: { not: videoId },
+            createdAt: {
+              gte: consumption.billingPeriodStart,
+              lt: consumption.billingPeriodEnd,
+            },
+          },
+        });
+
+        if (otherExtractions > 0) {
+          return null;
+        }
+
+        const adjustments = await tx.usageRecord.findMany({
+          where: {
+            accountId: consumption.accountId,
+            sourceFileId: video.sourceFileId,
+            chargeAttemptId,
+            type: 'ADJUSTMENT',
+            billingPeriodStart: consumption.billingPeriodStart,
+            billingPeriodEnd: consumption.billingPeriodEnd,
+          },
+          select: {
+            processingSeconds: true,
+          },
+        });
+
+        const netConsumedSeconds =
+          consumption.processingSeconds +
+          adjustments.reduce(
+            (total, adjustment) => total + adjustment.processingSeconds,
+            0,
+          );
+
+        if (netConsumedSeconds <= 0) {
+          return null;
+        }
+
+        return tx.usageRecord.create({
+          data: {
+            accountId: consumption.accountId,
+            videoId,
+            sourceFileId: video.sourceFileId,
+            chargeAttemptId,
+            monthlyLimitSeconds: consumption.monthlyLimitSeconds,
+            type: 'REFUND',
+            processingSeconds: netConsumedSeconds,
+            reason: 'Queue submission failed',
+            billingPeriodStart: consumption.billingPeriodStart,
+            billingPeriodEnd: consumption.billingPeriodEnd,
+            idempotencyKey: refundKey,
+          },
+        });
+      },
+      {
+        isolationLevel: 'Serializable',
+      },
+    );
   }
 
   async provisionPolarSubscription(

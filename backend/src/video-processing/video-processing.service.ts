@@ -8,14 +8,10 @@ import { Queue } from 'bullmq';
 import { PrismaService } from '../database/prisma.service.js';
 import { R2StorageService } from '../storage/r2-storage.service.js';
 
-import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { extname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { extname } from 'node:path';
 import { SubscriptionService } from '../subscription/subscription.service.js';
 import { MediaService } from '../media/media.service.js';
-
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 
 @Injectable()
 export class VideoProcessingService {
@@ -77,44 +73,20 @@ export class VideoProcessingService {
 
       return { video, job };
     } catch (error) {
-      // Reverse the reservation without modifying the original consumption.
-      await this.prisma.$transaction(async (tx) => {
-        const consumption = await tx.usageRecord.findFirst({
-          where: {
-            videoId: video.id,
-            type: 'CONSUMPTION',
-          },
-        });
-
-        if (consumption) {
-          await tx.usageRecord.upsert({
-            where: {
-              idempotencyKey: `video:${video.id}:queue-failure-refund`,
-            },
-            create: {
-              accountId: consumption.accountId,
-              videoId: video.id,
-              type: 'REFUND',
-              processingSeconds: consumption.processingSeconds,
-              billingPeriodStart: consumption.billingPeriodStart,
-              billingPeriodEnd: consumption.billingPeriodEnd,
-              idempotencyKey: `video:${video.id}:queue-failure-refund`,
-            },
-            update: {},
-          });
-        }
-
-        await tx.video.updateMany({
-          where: {
-            id: video.id,
-            status: 'PENDING',
-          },
-          data: {
-            status: 'FAILED',
-            processingEndedAt: new Date(),
-          },
-        });
+      await this.prisma.video.updateMany({
+        where: {
+          id: video.id,
+          status: 'PENDING',
+        },
+        data: {
+          status: 'FAILED',
+          processingEndedAt: new Date(),
+        },
       });
+
+      if (video.sourceFileId) {
+        await this.subscriptionService.refundProcessingAllowance(video.id);
+      }
 
       throw error;
     }
@@ -143,10 +115,10 @@ export class VideoProcessingService {
         return await this.prisma.$transaction(
           async (tx) => {
             await tx.$executeRaw`
-            SELECT pg_advisory_xact_lock(
-              hashtextextended(${sourceKey}, 0)
-            )
-          `;
+              SELECT pg_advisory_xact_lock(
+                hashtextextended(${sourceKey}, 0)
+              )
+            `;
 
             if (!(await this.storage.fileExists(sourceKey))) {
               throw new BadRequestException(
@@ -188,46 +160,14 @@ export class VideoProcessingService {
                   Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
                 );
 
-            const usageRecords = await tx.usageRecord.findMany({
-              where: {
-                accountId,
-                billingPeriodStart: periodStart,
-                billingPeriodEnd: periodEnd,
-              },
-              select: {
-                type: true,
-                processingSeconds: true,
-              },
-            });
-
-            const consumedSeconds = usageRecords.reduce((total, record) => {
-              if (record.type === 'CONSUMPTION') {
-                return total + record.processingSeconds;
-              }
-
-              if (record.type === 'REFUND') {
-                return total - record.processingSeconds;
-              }
-
-              return total + record.processingSeconds;
-            }, 0);
-
-            const remainingSeconds = Math.max(
-              0,
-              plan.monthlyProcessingSeconds - consumedSeconds,
-            );
-
-            if (BigInt(fileSizeBytes) > plan.maxUploadBytes) {
-              throw new BadRequestException(
-                'Video exceeds your plan upload size limit',
-              );
-            }
-
-            if (requestedSeconds > remainingSeconds) {
-              throw new BadRequestException(
-                'Insufficient processing allowance for this video',
-              );
-            }
+            await tx.$executeRaw`
+  SELECT pg_advisory_xact_lock(
+    hashtextextended(
+      ${`usage:${accountId}:${periodStart.toISOString()}`},
+      0
+    )
+  )
+`;
 
             const sourceFile = await tx.sourceFile.upsert({
               where: { sourceKey },
@@ -237,6 +177,12 @@ export class VideoProcessingService {
               },
               update: {},
             });
+
+            if (BigInt(fileSizeBytes) > plan.maxUploadBytes) {
+              throw new BadRequestException(
+                'Video exceeds your plan upload size limit',
+              );
+            }
 
             const video = await tx.video.create({
               data: {
@@ -250,17 +196,94 @@ export class VideoProcessingService {
               },
             });
 
-            await tx.usageRecord.create({
-              data: {
+            const consumptions = await tx.usageRecord.findMany({
+              where: {
                 accountId,
-                videoId: video.id,
+                sourceFileId: sourceFile.id,
                 type: 'CONSUMPTION',
-                processingSeconds: requestedSeconds,
                 billingPeriodStart: periodStart,
                 billingPeriodEnd: periodEnd,
-                idempotencyKey: `video:${video.id}:consumption`,
+              },
+              orderBy: { createdAt: 'desc' },
+            });
+
+            const refunds = await tx.usageRecord.findMany({
+              where: {
+                accountId,
+                sourceFileId: sourceFile.id,
+                type: 'REFUND',
+                billingPeriodStart: periodStart,
+                billingPeriodEnd: periodEnd,
+              },
+              select: {
+                chargeAttemptId: true,
+                videoId: true,
               },
             });
+
+            // Legacy records without chargeAttemptId use their owner videoId.
+            const refundedAttempts = new Set(
+              refunds
+                .map((refund) => refund.chargeAttemptId ?? refund.videoId)
+                .filter((id): id is string => Boolean(id)),
+            );
+
+            const activeConsumption = consumptions.find((consumption) => {
+              const attemptId =
+                consumption.chargeAttemptId ?? consumption.videoId;
+
+              return attemptId && !refundedAttempts.has(attemptId);
+            });
+
+            if (!activeConsumption) {
+              const usageRecords = await tx.usageRecord.findMany({
+                where: {
+                  accountId,
+                  billingPeriodStart: periodStart,
+                  billingPeriodEnd: periodEnd,
+                },
+                select: {
+                  type: true,
+                  processingSeconds: true,
+                },
+              });
+
+              const consumedSeconds = usageRecords.reduce((total, record) => {
+                if (record.type === 'REFUND') {
+                  return total - record.processingSeconds;
+                }
+
+                return total + record.processingSeconds;
+              }, 0);
+
+              const remainingSeconds = Math.max(
+                0,
+                plan.monthlyProcessingSeconds - consumedSeconds,
+              );
+
+              if (requestedSeconds > remainingSeconds) {
+                throw new BadRequestException(
+                  'Insufficient processing allowance for this video',
+                );
+              }
+
+              await tx.usageRecord.create({
+                data: {
+                  accountId,
+                  videoId: video.id,
+                  sourceFileId: sourceFile.id,
+                  chargeAttemptId: video.id,
+                  monthlyLimitSeconds: plan.monthlyProcessingSeconds,
+                  type: 'CONSUMPTION',
+                  processingSeconds: requestedSeconds,
+                  billingPeriodStart: periodStart,
+                  billingPeriodEnd: periodEnd,
+                  idempotencyKey:
+                    `source:${sourceFile.id}:period:${periodStart.toISOString()}:` +
+                    `attempt:${video.id}`,
+                },
+              });
+            }
 
             return video;
           },

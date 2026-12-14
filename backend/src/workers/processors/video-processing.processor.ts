@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job, DelayedError, Queue } from 'bullmq';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setInterval, clearInterval } from 'node:timers';
 import { randomUUID } from 'node:crypto';
@@ -1124,9 +1123,7 @@ export class VideoProcessingProcessor extends WorkerHost {
         throw error;
       }
 
-      const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-
-      const failureUpdate = await this.prisma.video.updateMany({
+      await this.prisma.video.updateMany({
         where: {
           id: job.data.videoId,
           status: 'PROCESSING',
@@ -1142,23 +1139,6 @@ export class VideoProcessingProcessor extends WorkerHost {
           processingLeaseExpiresAt: null,
         },
       });
-
-      if (isFinalAttempt && failureUpdate.count === 1) {
-        try {
-          await this.subscriptionService.refundProcessingAllowance(
-            job.data.videoId,
-          );
-        } catch (refundError) {
-          this.logger.error({
-            message: 'Failed to refund processing allowance.',
-            videoId: job.data.videoId,
-            error:
-              refundError instanceof Error
-                ? refundError.message
-                : String(refundError),
-          });
-        }
-      }
 
       throw error;
     } finally {

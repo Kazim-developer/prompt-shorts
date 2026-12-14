@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Crown, Mail } from "lucide-react";
+import { ChevronDown, Crown, Mail, Zap, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useMySubscription } from "@/features/subscription/hooks/useSubscription";
 import Logout from "./Logout";
+
+const PLAN_BADGES: Record<string, { className: string; icon?: LucideIcon }> = {
+  free: { className: "bg-[#6a4dff] text-white" },
+  starter: { className: "bg-sky-500 text-white", icon: Zap },
+  pro: { className: "bg-amber-400 text-black", icon: Crown },
+};
 
 function GoogleBadge() {
   return (
@@ -74,6 +80,9 @@ export default function Profile({ isNavbar }: { isNavbar: boolean }) {
     totalSeconds > 0
       ? Math.min((consumedSeconds / totalSeconds) * 100, 100)
       : 0;
+
+  const badge = PLAN_BADGES[planName.trim().toLowerCase()] ?? PLAN_BADGES.free;
+  const PlanIcon = badge.icon;
 
   return (
     <section className="relative" ref={menuRef}>
@@ -158,8 +167,10 @@ export default function Profile({ isNavbar }: { isNavbar: boolean }) {
           <div className="mx-4 rounded-xl bg-[#6a4dff]/[0.05] p-3.5">
             <div className="flex items-center justify-between">
               <span className="text-xs secondary-text-color">Current plan</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#6a4dff] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                <Crown size={11} />
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
+              >
+                {PlanIcon && <PlanIcon size={11} />}
                 {planName}
               </span>
             </div>

@@ -270,7 +270,7 @@ export class ClipUploadProcessor extends WorkerHost {
       });
 
       if (isFinalAttempt) {
-        const failure = await this.prisma.video.updateMany({
+        await this.prisma.video.updateMany({
           where: {
             id: video.id,
             status: 'PROCESSING',
@@ -284,21 +284,6 @@ export class ClipUploadProcessor extends WorkerHost {
             processingEndedAt: new Date(),
           },
         });
-
-        if (failure.count === 1) {
-          try {
-            await this.subscriptionService.refundProcessingAllowance(video.id);
-          } catch (refundError) {
-            this.logger.error({
-              message: 'Failed to refund processing allowance.',
-              videoId: video.id,
-              error:
-                refundError instanceof Error
-                  ? refundError.message
-                  : String(refundError),
-            });
-          }
-        }
       }
 
       throw error;

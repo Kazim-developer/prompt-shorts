@@ -135,12 +135,16 @@ function downloadClip(clip: VideoClip) {
   anchor.remove();
 }
 
-function downloadAllClips(clips: VideoClip[]) {
-  clips
+async function downloadAllClips(clips: VideoClip[]) {
+  const readyClips = clips
     .filter((clip) => clip.status === "READY" && clip.url)
-    .forEach(downloadClip);
-}
+    .sort((a, b) => a.clipIndex - b.clipIndex);
 
+  for (const clip of readyClips) {
+    downloadClip(clip);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
 /* ---------- Presentational helpers (no logic) ---------- */
 
 function StepMarker({
@@ -342,8 +346,6 @@ export default function VideoWorkspace() {
     (clip) =>
       clip.status === "READY" && Boolean(clip.url) && Boolean(clip.previewUrl),
   );
-
-  const uploadingClips = clips.filter((clip) => clip.status === "UPLOADING");
 
   // Display-only: clip generation progress
   const totalClips = clips.length;

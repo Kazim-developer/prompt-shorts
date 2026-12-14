@@ -7,7 +7,10 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  Crown,
   X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -18,6 +21,11 @@ import {
 import { useSubscriptionActions } from "../hooks/useSubscriptionActions";
 import CancelSubscriptionModal from "./CancelSubscriptionModal";
 import type { SubscriptionPlan } from "../types/subscription.type";
+
+const PLAN_ICONS: Record<string, { icon: LucideIcon; className: string }> = {
+  STARTER: { icon: Zap, className: "bg-sky-500 text-white" },
+  PRO: { icon: Crown, className: "bg-amber-400 text-black" },
+};
 
 function getErrorMessage(error: unknown): string | null {
   if (typeof error === "object" && error !== null && "message" in error) {
@@ -330,9 +338,24 @@ export default function Pricing() {
                   </span>
                 )}
 
-                <h2 className="heading-color text-2xl font-semibold">
-                  {plan.name}
-                </h2>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="heading-color text-2xl font-semibold">
+                    {plan.name}
+                  </h2>
+
+                  {PLAN_ICONS[plan.code] &&
+                    (() => {
+                      const { icon: PlanIcon, className } =
+                        PLAN_ICONS[plan.code];
+                      return (
+                        <span
+                          className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${className}`}
+                        >
+                          <PlanIcon size={20} />
+                        </span>
+                      );
+                    })()}
+                </div>
 
                 <p className="heading-color mt-6 text-4xl font-bold">
                   {formatPrice(plan)}

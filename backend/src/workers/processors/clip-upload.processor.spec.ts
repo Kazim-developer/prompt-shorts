@@ -296,7 +296,7 @@ describe('ClipUploadProcessor', () => {
     );
   });
 
-  it('marks the video FAILED and refunds after the final clip attempt fails', async () => {
+  it('marks the video FAILED without refunding after the final clip attempt fails', async () => {
     const { processor, prisma, subscriptionService, sourceCache } =
       createMocks();
 
@@ -327,9 +327,9 @@ describe('ClipUploadProcessor', () => {
       }),
     );
 
-    expect(subscriptionService.refundProcessingAllowance).toHaveBeenCalledWith(
-      videoId,
-    );
+    expect(
+      subscriptionService.refundProcessingAllowance,
+    ).not.toHaveBeenCalled();
   });
 
   it('does not mark the video FAILED or refund when an attempt is not final', async () => {
@@ -353,7 +353,7 @@ describe('ClipUploadProcessor', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('marks the video FAILED and refunds after the final clip attempt fails', async () => {
+  it('marks the video FAILED without refunding after the final clip attempt fails', async () => {
     const { processor, prisma, subscriptionService, sourceCache } =
       createMocks();
 
@@ -384,8 +384,8 @@ describe('ClipUploadProcessor', () => {
       },
     });
 
-    expect(subscriptionService.refundProcessingAllowance).toHaveBeenCalledWith(
-      videoId,
-    );
+    expect(
+      subscriptionService.refundProcessingAllowance,
+    ).not.toHaveBeenCalled();
   });
 });
