@@ -90,7 +90,7 @@ export class AuthService {
 
       const frontendUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
 
-      const verificationUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+      const verificationUrl = `${frontendUrl}/auth/verify-email?token=${verificationToken}`;
 
       await this.emailQueue.add(
         'verification',
