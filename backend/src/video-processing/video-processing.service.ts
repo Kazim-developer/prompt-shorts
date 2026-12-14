@@ -311,6 +311,11 @@ export class VideoProcessingService {
       },
       include: {
         clips: true,
+        sourceFile: {
+          select: {
+            duration: true,
+          },
+        },
       },
     });
 
@@ -344,6 +349,7 @@ export class VideoProcessingService {
 
     return {
       ...video,
+      durationSeconds: video.sourceFile?.duration ?? null,
       sourceVideoUrl: await this.storage.createPresignedPreviewUrl(
         video.sourceKey,
       ),

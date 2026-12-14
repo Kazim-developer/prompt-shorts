@@ -77,6 +77,7 @@ export type VideoProcessingResult = {
   originalFileName: string | null;
   sourceVideoUrl: string;
   prompt: string;
+  durationSeconds: number | null;
 };
 
 export const checkVideoAllowance = (data: CheckAllowanceRequest) =>

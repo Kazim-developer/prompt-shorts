@@ -521,6 +521,7 @@ export default function VideoWorkspace() {
       setActiveVideoId(currentVideo.id);
       setSourceKey(currentVideo.sourceKey);
       setOriginalFileName(currentVideo.originalFileName);
+      setDurationSeconds(currentVideo.durationSeconds);
       setValue("prompt", currentVideo.prompt);
     });
   }, [currentVideoQuery.data, setValue]);
