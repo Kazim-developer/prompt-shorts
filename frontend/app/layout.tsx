@@ -9,25 +9,25 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://promptshorts.app"),
 
   title: {
-    default: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
+    default: "Extract Podcast Clips with One Prompt | PromptShorts",
     template: "%s | PromptShorts",
   },
 
   description:
-    "Upload your podcast, describe the moment you want in one prompt, and get 9:16 clips for YouTube Shorts, Reels and TikTok. 50+ languages. Start free.",
+    "Stop scrubbing through hours of footage. Describe a moment and PromptShorts extracts it as a 9:16 clip for Shorts, Reels and TikTok. Try it free.",
 
   applicationName: "PromptShorts",
 
   keywords: [
-    "AI podcast clip generator",
+    "podcast clip extractor",
+    "extract clips from podcast",
     "podcast to shorts",
     "podcast clipping tool",
-    "AI video clip generator",
+    "AI video clipping",
     "9:16 vertical video clips",
-    "YouTube Shorts generator",
+    "YouTube Shorts from podcast",
     "Instagram Reels clips",
     "TikTok clips from podcasts",
-    "automated video clipping",
   ],
 
   alternates: {
@@ -39,16 +39,16 @@ export const metadata: Metadata = {
     url: "https://promptshorts.app",
     siteName: "PromptShorts",
     locale: "en_US",
-    title: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
+    title: "Extract Podcast Clips with One Prompt | PromptShorts",
     description:
-      "Describe the moment, skip the editing. PromptShorts finds it in your episode and delivers 9:16 clips ready for Shorts, Reels and TikTok.",
+      "Skip the editing. Describe the moment you want and PromptShorts extracts it from your episode as a vertical clip. 50+ languages. Free to start.",
   },
 
   twitter: {
     card: "summary_large_image",
-    title: "PromptShorts – Turn Podcasts into Vertical Clips with AI",
+    title: "Extract Podcast Clips with One Prompt | PromptShorts",
     description:
-      "One prompt turns your full podcast episode into vertical clips for Shorts, Reels and TikTok. 50+ languages supported.",
+      "Describe a moment, get the clip. Extract 9:16 shorts from any podcast episode in 50+ languages.",
   },
 
   robots: {

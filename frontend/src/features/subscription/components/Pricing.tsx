@@ -440,7 +440,7 @@ export default function Pricing() {
                   ) : !isAuthenticated ? (
                     <button
                       type="button"
-                      onClick={() => router.push("/signup")}
+                      onClick={() => router.push("/auth/signup")}
                       className={PRIMARY_BUTTON}
                     >
                       Get started
